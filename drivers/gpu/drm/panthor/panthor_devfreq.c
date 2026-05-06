@@ -12,11 +12,6 @@
 #include "panthor_devfreq.h"
 #include "panthor_device.h"
 
-/*
- * How long pm runtime should wait in milliseconds before suspending GPU
- */
-#define AUTO_SUSPEND_DELAY (100)
-
 /**
  * struct panthor_devfreq - Device frequency management
  */
@@ -43,7 +38,7 @@ struct panthor_devfreq {
 	/** @last_busy_state: True if the GPU was busy last time we updated the state. */
 	bool last_busy_state;
 
-	/*
+	/**
 	 * @lock: Lock used to protect busy_time, idle_time, time_last_update and
 	 * last_busy_state.
 	 *
@@ -52,9 +47,11 @@ struct panthor_devfreq {
 	 */
 	spinlock_t lock;
 
+#ifdef CONFIG_ARCH_ROCKCHIP_PM
 	struct monitor_dev_info *mdev_info;
 	struct rockchip_opp_info opp_info;
 	struct opp_table *opp_table;
+#endif
 };
 
 #ifdef CONFIG_ARCH_ROCKCHIP_PM
@@ -64,7 +61,6 @@ static struct monitor_dev_profile mali_mdevp = {
 	.high_temp_adjust = rockchip_monitor_dev_high_temp_adjust,
 	.update_volt = rockchip_monitor_check_rate_volt,
 };
-#endif
 
 static int rk3588_gpu_get_soc_info(struct device *dev, struct device_node *np,
 			       int *bin, int *process)
@@ -316,6 +312,7 @@ restore_voltage:
 
 	return ret;
 }
+#endif
 
 static void panthor_devfreq_update_utilization(struct panthor_devfreq *pdevfreq)
 {
@@ -335,17 +332,20 @@ static void panthor_devfreq_update_utilization(struct panthor_devfreq *pdevfreq)
 static int panthor_devfreq_target(struct device *dev, unsigned long *freq,
 				  u32 flags)
 {
+	struct panthor_device *ptdev = dev_get_drvdata(dev);
 	struct dev_pm_opp *opp;
-	// struct rockchip_opp_info *opp_info;
-	// struct panthor_device *ptdev = dev_get_drvdata(dev);
-	// struct panthor_devfreq *pdevfreq = ptdev->devfreq;
+	int err;
 
 	opp = devfreq_recommended_opp(dev, freq, flags);
 	if (IS_ERR(opp))
 		return PTR_ERR(opp);
 	dev_pm_opp_put(opp);
-	
-	return dev_pm_opp_set_rate(dev, *freq);
+
+	err = dev_pm_opp_set_rate(dev, *freq);
+	if (!err)
+		ptdev->current_frequency = *freq;
+
+	return err;
 }
 
 static void panthor_devfreq_reset(struct panthor_devfreq *pdevfreq)
@@ -450,17 +450,17 @@ int panthor_devfreq_init(struct panthor_device *ptdev)
 	struct device *dev = ptdev->base.dev;
 	struct panthor_devfreq *pdevfreq;
 	unsigned long cur_freq;
+
 #ifdef CONFIG_ARCH_ROCKCHIP_PM
 	static const char *const regulator_names[] = { "mali", "mem" };
 	int i;
 #else
-	static const char * const reg_names[] = { "mali", NULL };
 	struct dev_pm_opp *opp;
 	struct thermal_cooling_device *cooling;
+	static const char * const reg_names[] = { "mali", NULL };
+	unsigned long freq = ULONG_MAX;
 #endif
 	int ret;
-
-	dev_err(dev, "%s enter\n", __func__);
 
 	pdevfreq = drmm_kzalloc(&ptdev->base, sizeof(*ptdev->devfreq), GFP_KERNEL);
 	if (!pdevfreq)
@@ -546,17 +546,18 @@ int panthor_devfreq_init(struct panthor_device *ptdev)
 		return ret;
 #endif
 #else
-	pdevfreq->regulator = NULL;
 #endif
 	spin_lock_init(&pdevfreq->lock);
 
 	panthor_devfreq_reset(pdevfreq);
 
 	cur_freq = clk_get_rate(ptdev->clks.core);
-
 	panthor_devfreq_profile.initial_freq = cur_freq;
+	ptdev->current_frequency = cur_freq;
 
 #ifdef CONFIG_ARCH_ROCKCHIP_PM
+
+	panthor_devfreq_profile.initial_freq = cur_freq;
 
 	if (devfreq_init_freq_table_locked(dev, &panthor_devfreq_profile)) {
 		dev_err(dev, "devfreq_init_freq_table_locked failed\n");
@@ -633,10 +634,6 @@ int panthor_devfreq_init(struct panthor_device *ptdev)
 #endif
 
 #else
-	opp = devfreq_recommended_opp(dev, &cur_freq, 0);
-	if (IS_ERR(opp))
-		return PTR_ERR(opp);
-
 	/* Regulator coupling only takes care of synchronizing/balancing voltage
 	 * updates, but the coupled regulator needs to be enabled manually.
 	 *
@@ -667,22 +664,30 @@ int panthor_devfreq_init(struct panthor_device *ptdev)
 		return ret;
 	}
 
-	// /*
-	//  * Set the recommend OPP this will enable and configure the regulator
-	//  * if any and will avoid a switch off by regulator_late_cleanup()
-	//  */
-	// ret = dev_pm_opp_set_opp(dev, opp);
-	// if (ret) {
-	// 	DRM_DEV_ERROR(dev, "Couldn't set recommended OPP\n");
-	// 	return ret;
-	// }
+	opp = devfreq_recommended_opp(dev, &cur_freq, 0);
+	if (IS_ERR(opp))
+		return PTR_ERR(opp);
+
+	panthor_devfreq_profile.initial_freq = cur_freq;
+	ptdev->current_frequency = cur_freq;
+	/*
+	 * Set the recommend OPP this will enable and configure the regulator
+	 * if any and will avoid a switch off by regulator_late_cleanup()
+	 */
+	ret = dev_pm_opp_set_opp(dev, opp);
+	if (ret) {
+		DRM_DEV_ERROR(dev, "Couldn't set recommended OPP\n");
+		dev_pm_opp_put(opp);
+		return ret;
+	}
+
+	/* Find the fastest defined rate  */
+	opp = dev_pm_opp_find_freq_floor(dev, &freq);
+	if (IS_ERR(opp))
+		return PTR_ERR(opp);
+	ptdev->fast_rate = freq;
 
 	dev_pm_opp_put(opp);
-
-	if (devfreq_init_freq_table_locked(dev, &panthor_devfreq_profile)) {
-		dev_err(dev, "devfreq_init_freq_table_locked failed\n");
-		return -EFAULT;
-	}
 
 	/*
 	 * Setup default thresholds for the simple_ondemand governor.
@@ -704,7 +709,6 @@ int panthor_devfreq_init(struct panthor_device *ptdev)
 	if (IS_ERR(cooling))
 		DRM_DEV_INFO(dev, "Failed to register cooling device\n");
 #endif
-	dev_err(dev, "%s exit\n", __func__);
 	return 0;
 }
 
@@ -716,12 +720,9 @@ int panthor_devfreq_resume(struct panthor_device *ptdev)
 	int ret;
 #endif
 
-	dev_dbg(ptdev->base.dev, "%s enter\n", __func__);
-
 	if (!pdevfreq->devfreq)
 		return 0;
 
-	dev_dbg(ptdev->base.dev, "%s enable regulator\n", __func__);
 #ifdef CONFIG_ARCH_ROCKCHIP_PM
 	for (i = 0; i < pdevfreq->nr_regulators; i++) {
 		if (pdevfreq->regulator[i]) {
@@ -747,8 +748,6 @@ int panthor_devfreq_resume(struct panthor_device *ptdev)
 
 	panthor_devfreq_reset(pdevfreq);
 
-	dev_dbg(ptdev->base.dev, "%s exit\n", __func__);
-
 	return devfreq_resume_device(pdevfreq->devfreq);
 }
 
@@ -759,7 +758,6 @@ int panthor_devfreq_suspend(struct panthor_device *ptdev)
 	// struct rockchip_opp_info *opp_info;
 	int i, ret;
 #endif
-	dev_dbg(ptdev->base.dev, "%s enter\n", __func__);
 
 	if (!pdevfreq->devfreq)
 		return 0;
@@ -788,7 +786,6 @@ int panthor_devfreq_suspend(struct panthor_device *ptdev)
 	// rockchip_opp_dvfs_unlock(opp_info);
 
 #endif
-	dev_dbg(ptdev->base.dev, "%s exit\n", __func__);
 
 	return devfreq_suspend_device(pdevfreq->devfreq);
 }

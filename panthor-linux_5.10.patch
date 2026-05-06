@@ -1,58 +1,5 @@
-From b9d0976698ddf12d471ac34ce4c54f4402ea1820 Mon Sep 17 00:00:00 2001
-From: "jacob.chen" <jacob.chen@rock-chips.com>
-Date: Mon, 11 Aug 2025 10:47:12 +0800
-Subject: [PATCH] panthor linux 5.10 integration
-
-Change-Id: I6afef6c225526fce8e88d6f1f4bce326972c8d92
----
- .../arm64/boot/dts/rockchip/rk3588-rk806-dual.dtsi |    2 +
- arch/arm64/boot/dts/rockchip/rk3588s.dtsi          |   15 +-
- arch/arm64/configs/rk3588_linux.config             |    3 +
- drivers/dma-buf/dma-buf.c                          |   26 +-
- drivers/dma-buf/dma-resv.c                         |  284 +-
- drivers/gpu/drm/Kconfig                            |    2 +
- drivers/gpu/drm/Makefile                           |    4 +-
- drivers/gpu/drm/drm_debugfs.c                      |   39 +
- drivers/gpu/drm/drm_exec.c                         |  342 ++
- drivers/gpu/drm/drm_gem.c                          |   23 +
- drivers/gpu/drm/drm_gem_shmem_helper.c             |    3 +-
- drivers/gpu/drm/drm_gpuvm.c                        | 2753 +++++++++++++++
- drivers/gpu/drm/panthor/Kconfig                    |   23 +
- drivers/gpu/drm/panthor/Makefile                   |   14 +
- drivers/gpu/drm/panthor/panthor_devfreq.c          |  826 +++++
- drivers/gpu/drm/panthor/panthor_devfreq.h          |   30 +
- drivers/gpu/drm/panthor/panthor_device.c           |  589 ++++
- drivers/gpu/drm/panthor/panthor_device.h           |  394 +++
- drivers/gpu/drm/panthor/panthor_drv.c              | 1490 +++++++++
- drivers/gpu/drm/panthor/panthor_fw.c               | 1361 ++++++++
- drivers/gpu/drm/panthor/panthor_fw.h               |  503 +++
- drivers/gpu/drm/panthor/panthor_gem.c              |  230 ++
- drivers/gpu/drm/panthor/panthor_gem.h              |  138 +
- drivers/gpu/drm/panthor/panthor_gpu.c              |  489 +++
- drivers/gpu/drm/panthor/panthor_gpu.h              |   52 +
- drivers/gpu/drm/panthor/panthor_heap.c             |  596 ++++
- drivers/gpu/drm/panthor/panthor_heap.h             |   39 +
- drivers/gpu/drm/panthor/panthor_mmu.c              | 2771 ++++++++++++++++
- drivers/gpu/drm/panthor/panthor_mmu.h              |  102 +
- drivers/gpu/drm/panthor/panthor_regs.h             |  239 ++
- drivers/gpu/drm/panthor/panthor_sched.c            | 3496 ++++++++++++++++++++
- drivers/gpu/drm/panthor/panthor_sched.h            |   50 +
- drivers/gpu/drm/scheduler/sched_entity.c           |   18 +-
- drivers/gpu/drm/scheduler/sched_fence.c            |   13 +
- drivers/gpu/drm/scheduler/sched_main.c             |  116 +
- include/drm/drm_debugfs.h                          |   24 +
- include/drm/drm_drv.h                              |   23 +
- include/drm/drm_exec.h                             |  150 +
- include/drm/drm_gem.h                              |   57 +
- include/drm/drm_gem_shmem_helper.h                 |    1 +
- include/drm/drm_gpuvm.h                            | 1251 +++++++
- include/drm/gpu_scheduler.h                        |   30 +
- include/linux/dma-resv.h                           |  229 +-
- include/uapi/drm/panthor_drm.h                     |  945 ++++++
- 44 files changed, 19693 insertions(+), 92 deletions(-)
-
 diff --git a/arch/arm64/boot/dts/rockchip/rk3588-rk806-dual.dtsi b/arch/arm64/boot/dts/rockchip/rk3588-rk806-dual.dtsi
-index 678fdcbbcad2d..f08491690157a 100644
+index 678fdcbbcad2d1759fc30dda37ae40bf555a12a1..f08491690157ad844d6945ea3059efdf5369da7b 100644
 --- a/arch/arm64/boot/dts/rockchip/rk3588-rk806-dual.dtsi
 +++ b/arch/arm64/boot/dts/rockchip/rk3588-rk806-dual.dtsi
 @@ -149,6 +149,7 @@ rk806_dvs3_gpio: rk806_dvs3_gpio {
@@ -72,7 +19,7 @@ index 678fdcbbcad2d..f08491690157a 100644
  				regulator-min-microvolt = <675000>;
  				regulator-max-microvolt = <950000>;
 diff --git a/arch/arm64/boot/dts/rockchip/rk3588s.dtsi b/arch/arm64/boot/dts/rockchip/rk3588s.dtsi
-index 13b951f060c19..29398e8db4172 100644
+index 13b951f060c193f94f6773fb28a601cdfb0b1738..29398e8db4172265b0d8cd0b6ba8978d65a8e08e 100644
 --- a/arch/arm64/boot/dts/rockchip/rk3588s.dtsi
 +++ b/arch/arm64/boot/dts/rockchip/rk3588s.dtsi
 @@ -2902,17 +2902,16 @@ scmi_shmem: sram@0 {
@@ -101,7 +48,7 @@ index 13b951f060c19..29398e8db4172 100644
  		assigned-clock-rates = <200000000>;
  		power-domains = <&power RK3588_PD_GPU>;
 diff --git a/arch/arm64/configs/rk3588_linux.config b/arch/arm64/configs/rk3588_linux.config
-index e2d30904b5f66..3fc5dece82dcf 100644
+index e2d30904b5f66c1fad67bbed9b5d7d1d0c449965..3fc5dece82dcf8f971c55cb1834cdbd3ce27d6cd 100644
 --- a/arch/arm64/configs/rk3588_linux.config
 +++ b/arch/arm64/configs/rk3588_linux.config
 @@ -1,3 +1,6 @@
@@ -112,10 +59,25 @@ index e2d30904b5f66..3fc5dece82dcf 100644
 +CONFIG_EXTRA_FIRMWARE="mali_csffw.bin"
 +CONFIG_EXTRA_FIRMWARE_DIR="./firmware"
 diff --git a/drivers/dma-buf/dma-buf.c b/drivers/dma-buf/dma-buf.c
-index ad7ddaa35b3ea..889b9fb421fad 100644
+index ad7ddaa35b3eacaa1c625a2534722b0ee4fab503..423174ff652abcf689598e627c6f48428985bf3e 100644
 --- a/drivers/dma-buf/dma-buf.c
 +++ b/drivers/dma-buf/dma-buf.c
-@@ -287,7 +287,7 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
+@@ -15,11 +15,14 @@
+ #include <linux/slab.h>
+ #include <linux/dma-buf.h>
+ #include <linux/dma-fence.h>
++#include <linux/dma-fence-array.h>
++#include <linux/dma-fence-unwrap.h>
+ #include <linux/anon_inodes.h>
+ #include <linux/export.h>
+ #include <linux/debugfs.h>
+ #include <linux/module.h>
+ #include <linux/seq_file.h>
++#include <linux/sync_file.h>
+ #include <linux/poll.h>
+ #include <linux/dma-resv.h>
+ #include <linux/mm.h>
+@@ -287,7 +290,7 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
  	struct dma_resv_list *fobj;
  	struct dma_fence *fence_excl;
  	__poll_t events;
@@ -124,7 +86,7 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
  
  	dmabuf = file->private_data;
  	if (!dmabuf || !dmabuf->resv)
-@@ -307,20 +307,20 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
+@@ -307,20 +310,20 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
  
  	fobj = rcu_dereference(resv->fence);
  	if (fobj)
@@ -149,7 +111,7 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
  			pevents |= EPOLLOUT;
  
  		spin_lock_irq(&dmabuf->poll.lock);
-@@ -351,7 +351,7 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
+@@ -351,7 +354,7 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
  		}
  	}
  
@@ -158,7 +120,7 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
  		struct dma_buf_poll_cb_t *dcb = &dmabuf->cb_shared;
  		int i;
  
-@@ -366,8 +366,8 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
+@@ -366,8 +369,8 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
  		if (!(events & EPOLLOUT))
  			goto out;
  
@@ -169,7 +131,7 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
  
  			if (!dma_fence_get_rcu(fence)) {
  				/*
-@@ -390,7 +390,7 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
+@@ -390,7 +393,7 @@ static __poll_t dma_buf_poll(struct file *file, poll_table *poll)
  		}
  
  		/* No callback queued, wake up any additional waiters. */
@@ -178,7 +140,189 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
  			dma_buf_poll_cb(NULL, &dcb->cb);
  	}
  
-@@ -1515,7 +1515,7 @@ static int dma_buf_debug_show(struct seq_file *s, void *unused)
+@@ -453,6 +456,167 @@ static long dma_buf_set_name_user(struct dma_buf *dmabuf, const char __user *buf
+ 	return ret;
+ }
+ 
++#if IS_ENABLED(CONFIG_SYNC_FILE)
++static struct dma_fence *dma_buf_get_resv_fence(struct dma_buf *dmabuf,
++						 bool write)
++{
++	struct dma_fence *fence = NULL, *excl = NULL;
++	struct dma_fence_array *array;
++	struct dma_fence **shared = NULL;
++	unsigned int shared_count = 0;
++	int ret, i;
++
++	if (!write)
++		return dma_resv_get_excl_rcu(dmabuf->resv);
++
++	ret = dma_resv_get_fences_rcu(dmabuf->resv, &excl,
++				      &shared_count, &shared);
++	if (ret)
++		return ERR_PTR(ret);
++
++	if (shared_count == 0)
++		return excl;
++
++	if (excl) {
++		struct dma_fence **tmp;
++
++		tmp = krealloc(shared, (shared_count + 1) * sizeof(*shared),
++			      GFP_KERNEL);
++		if (!tmp) {
++			for (i = 0; i < shared_count; i++)
++				dma_fence_put(shared[i]);
++			kfree(shared);
++			dma_fence_put(excl);
++			return ERR_PTR(-ENOMEM);
++		}
++
++		shared = tmp;
++		shared[shared_count++] = excl;
++	}
++
++	if (shared_count == 1) {
++		fence = shared[0];
++		kfree(shared);
++		return fence;
++	}
++
++	array = dma_fence_array_create(shared_count, shared,
++				       dma_fence_context_alloc(1), 1, false);
++	if (!array) {
++		for (i = 0; i < shared_count; i++)
++			dma_fence_put(shared[i]);
++		kfree(shared);
++		return ERR_PTR(-ENOMEM);
++	}
++
++	return &array->base;
++}
++
++static long dma_buf_export_sync_file(struct dma_buf *dmabuf,
++				     void __user *user_data)
++{
++	struct dma_buf_export_sync_file arg;
++	struct dma_fence *fence;
++	struct sync_file *sync_file;
++	int fd, ret;
++
++	if (copy_from_user(&arg, user_data, sizeof(arg)))
++		return -EFAULT;
++
++	if (arg.flags & ~DMA_BUF_SYNC_RW)
++		return -EINVAL;
++
++	if ((arg.flags & DMA_BUF_SYNC_RW) == 0)
++		return -EINVAL;
++
++	fd = get_unused_fd_flags(O_CLOEXEC);
++	if (fd < 0)
++		return fd;
++
++	fence = dma_buf_get_resv_fence(dmabuf, arg.flags & DMA_BUF_SYNC_WRITE);
++	if (IS_ERR(fence)) {
++		ret = PTR_ERR(fence);
++		goto err_put_fd;
++}
++
++	if (!fence)
++		fence = dma_fence_get_stub();
++
++	sync_file = sync_file_create(fence);
++	dma_fence_put(fence);
++	if (!sync_file) {
++		ret = -ENOMEM;
++		goto err_put_fd;
++	}
++
++	arg.fd = fd;
++	if (copy_to_user(user_data, &arg, sizeof(arg))) {
++		ret = -EFAULT;
++		goto err_put_file;
++	}
++
++	fd_install(fd, sync_file->file);
++	return 0;
++
++err_put_file:
++	fput(sync_file->file);
++err_put_fd:
++	put_unused_fd(fd);
++	return ret;
++}
++
++static long dma_buf_import_sync_file(struct dma_buf *dmabuf,
++				     const void __user *user_data)
++{
++	struct dma_buf_import_sync_file arg;
++	struct dma_fence *fence, *f, *merged;
++	struct dma_fence_unwrap iter;
++	unsigned int num_fences;
++	int ret = 0;
++
++	if (copy_from_user(&arg, user_data, sizeof(arg)))
++		return -EFAULT;
++
++	if (arg.flags & ~DMA_BUF_SYNC_RW)
++		return -EINVAL;
++
++	if ((arg.flags & DMA_BUF_SYNC_RW) == 0)
++		return -EINVAL;
++
++	fence = sync_file_get_fence(arg.fd);
++	if (!fence)
++		return -EINVAL;
++
++	num_fences = 0;
++	dma_fence_unwrap_for_each(f, &iter, fence)
++		++num_fences;
++
++	if (num_fences > 0) {
++		dma_resv_lock(dmabuf->resv, NULL);
++		if (arg.flags & DMA_BUF_SYNC_WRITE) {
++			merged = dma_fence_unwrap_merge(fence);
++			if (!merged) {
++				ret = -ENOMEM;
++			} else {
++				dma_resv_add_excl_fence(dmabuf->resv, merged);
++				dma_fence_put(merged);
++			}
++		} else {
++			ret = dma_resv_reserve_shared(dmabuf->resv, num_fences);
++			if (!ret) {
++				dma_fence_unwrap_for_each(f, &iter, fence)
++					dma_resv_add_shared_fence(dmabuf->resv, f);
++			}
++		}
++
++		dma_resv_unlock(dmabuf->resv);
++	}
++
++	dma_fence_put(fence);
++	return ret;
++}
++#endif
++
+ static long dma_buf_ioctl(struct file *file,
+ 			  unsigned int cmd, unsigned long arg)
+ {
+@@ -497,6 +661,13 @@ static long dma_buf_ioctl(struct file *file,
+ 	case DMA_BUF_SET_NAME_B:
+ 		return dma_buf_set_name_user(dmabuf, (const char __user *)arg);
+ 
++#if IS_ENABLED(CONFIG_SYNC_FILE)
++	case DMA_BUF_IOCTL_EXPORT_SYNC_FILE:
++		return dma_buf_export_sync_file(dmabuf, (void __user *)arg);
++	case DMA_BUF_IOCTL_IMPORT_SYNC_FILE:
++		return dma_buf_import_sync_file(dmabuf, (const void __user *)arg);
++#endif
++
+ 	case DMA_BUF_IOCTL_SYNC_PARTIAL:
+ 		if (copy_from_user(&sync_p, (void __user *) arg, sizeof(sync_p)))
+ 			return -EFAULT;
+@@ -1515,7 +1686,7 @@ static int dma_buf_debug_show(struct seq_file *s, void *unused)
  	struct dma_resv_list *fobj;
  	struct dma_fence *fence;
  	unsigned seq;
@@ -187,7 +331,7 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
  	size_t size = 0;
  
  	ret = mutex_lock_interruptible(&db_list.lock);
-@@ -1548,7 +1548,7 @@ static int dma_buf_debug_show(struct seq_file *s, void *unused)
+@@ -1548,7 +1719,7 @@ static int dma_buf_debug_show(struct seq_file *s, void *unused)
  			seq = read_seqcount_begin(&robj->seq);
  			rcu_read_lock();
  			fobj = rcu_dereference(robj->fence);
@@ -196,7 +340,7 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
  			fence = rcu_dereference(robj->fence_excl);
  			if (!read_seqcount_retry(&robj->seq, seq))
  				break;
-@@ -1560,8 +1560,8 @@ static int dma_buf_debug_show(struct seq_file *s, void *unused)
+@@ -1560,8 +1731,8 @@ static int dma_buf_debug_show(struct seq_file *s, void *unused)
  				   fence->ops->get_driver_name(fence),
  				   fence->ops->get_timeline_name(fence),
  				   dma_fence_is_signaled(fence) ? "" : "un");
@@ -210,7 +354,7 @@ index ad7ddaa35b3ea..889b9fb421fad 100644
 diff --git a/drivers/dma-buf/dma-resv.c b/drivers/dma-buf/dma-resv.c
 old mode 100644
 new mode 100755
-index 1187e5e80eded..c3f2fdcd73eb4
+index 1187e5e80eded5fbbe76da0fb6558a3b2e47598d..c3f2fdcd73eb48797612d93503c6fa7de587fea3
 --- a/drivers/dma-buf/dma-resv.c
 +++ b/drivers/dma-buf/dma-resv.c
 @@ -33,10 +33,12 @@
@@ -742,7 +886,7 @@ index 1187e5e80eded..c3f2fdcd73eb4
  
  		if (fence_excl) {
 diff --git a/drivers/gpu/drm/Kconfig b/drivers/gpu/drm/Kconfig
-index df2a2b089a646..fe236c389de8c 100644
+index df2a2b089a6466db9b82f0530b21de9b0f45e352..fe236c389de8cece3177f25f0c287bb95aca7c9c 100644
 --- a/drivers/gpu/drm/Kconfig
 +++ b/drivers/gpu/drm/Kconfig
 @@ -406,6 +406,8 @@ source "drivers/gpu/drm/lima/Kconfig"
@@ -755,7 +899,7 @@ index df2a2b089a646..fe236c389de8c 100644
  
  source "drivers/gpu/drm/mcde/Kconfig"
 diff --git a/drivers/gpu/drm/Makefile b/drivers/gpu/drm/Makefile
-index a53dc7b0bc0ed..de2848a87dc40 100644
+index a53dc7b0bc0ed30cb807621927a2954ed1a8f893..de2848a87dc401de9769f35d4d884b137ca23fa8 100644
 --- a/drivers/gpu/drm/Makefile
 +++ b/drivers/gpu/drm/Makefile
 @@ -18,7 +18,8 @@ drm-y       :=	drm_auth.o drm_cache.o \
@@ -777,7 +921,7 @@ index a53dc7b0bc0ed..de2848a87dc40 100644
  obj-$(CONFIG_DRM_MCDE) += mcde/
  obj-$(CONFIG_DRM_TIDSS) += tidss/
 diff --git a/drivers/gpu/drm/drm_debugfs.c b/drivers/gpu/drm/drm_debugfs.c
-index b0a8264894885..bfa734980f50c 100644
+index b0a826489488596e8b66bd3271bae4a66fe2f996..bfa734980f50c0d99544f77c427b93bc641c687f 100644
 --- a/drivers/gpu/drm/drm_debugfs.c
 +++ b/drivers/gpu/drm/drm_debugfs.c
 @@ -38,6 +38,7 @@
@@ -835,7 +979,7 @@ index b0a8264894885..bfa734980f50c 100644
   * drm_debugfs_create_files - Initialize a given set of debugfs files for DRM
 diff --git a/drivers/gpu/drm/drm_exec.c b/drivers/gpu/drm/drm_exec.c
 new file mode 100644
-index 0000000000000..e32dda98a267c
+index 0000000000000000000000000000000000000000..e32dda98a267c7d800a7c20edf91db5f650c5533
 --- /dev/null
 +++ b/drivers/gpu/drm/drm_exec.c
 @@ -0,0 +1,342 @@
@@ -1182,7 +1326,7 @@ index 0000000000000..e32dda98a267c
 +MODULE_DESCRIPTION("DRM execution context");
 +MODULE_LICENSE("Dual MIT/GPL");
 diff --git a/drivers/gpu/drm/drm_gem.c b/drivers/gpu/drm/drm_gem.c
-index 8b30e8d83fbcf..812d01b249156 100644
+index 8b30e8d83fbcff71a0f685dfc24b0c213b7b475e..812d01b24915630e6f4134affba9ef375ea0815f 100644
 --- a/drivers/gpu/drm/drm_gem.c
 +++ b/drivers/gpu/drm/drm_gem.c
 @@ -162,6 +162,9 @@ void drm_gem_private_object_init(struct drm_device *dev,
@@ -1223,7 +1367,7 @@ index 8b30e8d83fbcf..812d01b249156 100644
   * drm_gem_lock_reservations - Sets up the ww context and acquires
   * the lock on an array of GEM objects.
 diff --git a/drivers/gpu/drm/drm_gem_shmem_helper.c b/drivers/gpu/drm/drm_gem_shmem_helper.c
-index d208db66d5087..17c872b310fcf 100644
+index d208db66d5087365b19d39a9808a83a9cf8e2e52..17c872b310fcf9dacb87913e42b46269efdb916f 100644
 --- a/drivers/gpu/drm/drm_gem_shmem_helper.c
 +++ b/drivers/gpu/drm/drm_gem_shmem_helper.c
 @@ -594,11 +594,12 @@ static void drm_gem_shmem_vm_close(struct vm_area_struct *vma)
@@ -1242,7 +1386,7 @@ index d208db66d5087..17c872b310fcf 100644
   * drm_gem_shmem_mmap - Memory-map a shmem GEM object
 diff --git a/drivers/gpu/drm/drm_gpuvm.c b/drivers/gpu/drm/drm_gpuvm.c
 new file mode 100644
-index 0000000000000..34403bb6ab3e5
+index 0000000000000000000000000000000000000000..34403bb6ab3e598cedb37cae15a2aebf08745d81
 --- /dev/null
 +++ b/drivers/gpu/drm/drm_gpuvm.c
 @@ -0,0 +1,2753 @@
@@ -4001,7 +4145,7 @@ index 0000000000000..34403bb6ab3e5
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/gpu/drm/panthor/Kconfig b/drivers/gpu/drm/panthor/Kconfig
 new file mode 100644
-index 0000000000000..55b40ad07f3b0
+index 0000000000000000000000000000000000000000..55b40ad07f3b0779e0c434469ddc874ff74fde27
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/Kconfig
 @@ -0,0 +1,23 @@
@@ -4030,7 +4174,7 @@ index 0000000000000..55b40ad07f3b0
 +	  be supported with the panfrost driver as they are not CSF GPUs.
 diff --git a/drivers/gpu/drm/panthor/Makefile b/drivers/gpu/drm/panthor/Makefile
 new file mode 100644
-index 0000000000000..15294719b09cb
+index 0000000000000000000000000000000000000000..15294719b09cbe8fd801cdbcf0e6a5c8515b6a6d
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/Makefile
 @@ -0,0 +1,14 @@
@@ -4050,10 +4194,10 @@ index 0000000000000..15294719b09cb
 +obj-$(CONFIG_DRM_PANTHOR) += panthor.o
 diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.c b/drivers/gpu/drm/panthor/panthor_devfreq.c
 new file mode 100644
-index 0000000000000..1fd3f468182ab
+index 0000000000000000000000000000000000000000..fde9ae1705642a92ab868c1d30156d4adc1c9abf
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_devfreq.c
-@@ -0,0 +1,826 @@
+@@ -0,0 +1,823 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2019 Collabora ltd. */
 +
@@ -4067,11 +4211,6 @@ index 0000000000000..1fd3f468182ab
 +
 +#include "panthor_devfreq.h"
 +#include "panthor_device.h"
-+
-+/*
-+ * How long pm runtime should wait in milliseconds before suspending GPU
-+ */
-+#define AUTO_SUSPEND_DELAY (100)
 +
 +/**
 + * struct panthor_devfreq - Device frequency management
@@ -4099,7 +4238,7 @@ index 0000000000000..1fd3f468182ab
 +	/** @last_busy_state: True if the GPU was busy last time we updated the state. */
 +	bool last_busy_state;
 +
-+	/*
++	/**
 +	 * @lock: Lock used to protect busy_time, idle_time, time_last_update and
 +	 * last_busy_state.
 +	 *
@@ -4108,9 +4247,11 @@ index 0000000000000..1fd3f468182ab
 +	 */
 +	spinlock_t lock;
 +
++#ifdef CONFIG_ARCH_ROCKCHIP_PM
 +	struct monitor_dev_info *mdev_info;
 +	struct rockchip_opp_info opp_info;
 +	struct opp_table *opp_table;
++#endif
 +};
 +
 +#ifdef CONFIG_ARCH_ROCKCHIP_PM
@@ -4120,7 +4261,6 @@ index 0000000000000..1fd3f468182ab
 +	.high_temp_adjust = rockchip_monitor_dev_high_temp_adjust,
 +	.update_volt = rockchip_monitor_check_rate_volt,
 +};
-+#endif
 +
 +static int rk3588_gpu_get_soc_info(struct device *dev, struct device_node *np,
 +			       int *bin, int *process)
@@ -4372,6 +4512,7 @@ index 0000000000000..1fd3f468182ab
 +
 +	return ret;
 +}
++#endif
 +
 +static void panthor_devfreq_update_utilization(struct panthor_devfreq *pdevfreq)
 +{
@@ -4391,17 +4532,20 @@ index 0000000000000..1fd3f468182ab
 +static int panthor_devfreq_target(struct device *dev, unsigned long *freq,
 +				  u32 flags)
 +{
++	struct panthor_device *ptdev = dev_get_drvdata(dev);
 +	struct dev_pm_opp *opp;
-+	// struct rockchip_opp_info *opp_info;
-+	// struct panthor_device *ptdev = dev_get_drvdata(dev);
-+	// struct panthor_devfreq *pdevfreq = ptdev->devfreq;
++	int err;
 +
 +	opp = devfreq_recommended_opp(dev, freq, flags);
 +	if (IS_ERR(opp))
 +		return PTR_ERR(opp);
 +	dev_pm_opp_put(opp);
-+	
-+	return dev_pm_opp_set_rate(dev, *freq);
++
++	err = dev_pm_opp_set_rate(dev, *freq);
++	if (!err)
++		ptdev->current_frequency = *freq;
++
++	return err;
 +}
 +
 +static void panthor_devfreq_reset(struct panthor_devfreq *pdevfreq)
@@ -4506,17 +4650,17 @@ index 0000000000000..1fd3f468182ab
 +	struct device *dev = ptdev->base.dev;
 +	struct panthor_devfreq *pdevfreq;
 +	unsigned long cur_freq;
++
 +#ifdef CONFIG_ARCH_ROCKCHIP_PM
 +	static const char *const regulator_names[] = { "mali", "mem" };
 +	int i;
 +#else
-+	static const char * const reg_names[] = { "mali", NULL };
 +	struct dev_pm_opp *opp;
 +	struct thermal_cooling_device *cooling;
++	static const char * const reg_names[] = { "mali", NULL };
++	unsigned long freq = ULONG_MAX;
 +#endif
 +	int ret;
-+
-+	dev_err(dev, "%s enter\n", __func__);
 +
 +	pdevfreq = drmm_kzalloc(&ptdev->base, sizeof(*ptdev->devfreq), GFP_KERNEL);
 +	if (!pdevfreq)
@@ -4602,17 +4746,18 @@ index 0000000000000..1fd3f468182ab
 +		return ret;
 +#endif
 +#else
-+	pdevfreq->regulator = NULL;
 +#endif
 +	spin_lock_init(&pdevfreq->lock);
 +
 +	panthor_devfreq_reset(pdevfreq);
 +
 +	cur_freq = clk_get_rate(ptdev->clks.core);
-+
 +	panthor_devfreq_profile.initial_freq = cur_freq;
++	ptdev->current_frequency = cur_freq;
 +
 +#ifdef CONFIG_ARCH_ROCKCHIP_PM
++
++	panthor_devfreq_profile.initial_freq = cur_freq;
 +
 +	if (devfreq_init_freq_table_locked(dev, &panthor_devfreq_profile)) {
 +		dev_err(dev, "devfreq_init_freq_table_locked failed\n");
@@ -4689,10 +4834,6 @@ index 0000000000000..1fd3f468182ab
 +#endif
 +
 +#else
-+	opp = devfreq_recommended_opp(dev, &cur_freq, 0);
-+	if (IS_ERR(opp))
-+		return PTR_ERR(opp);
-+
 +	/* Regulator coupling only takes care of synchronizing/balancing voltage
 +	 * updates, but the coupled regulator needs to be enabled manually.
 +	 *
@@ -4723,22 +4864,30 @@ index 0000000000000..1fd3f468182ab
 +		return ret;
 +	}
 +
-+	// /*
-+	//  * Set the recommend OPP this will enable and configure the regulator
-+	//  * if any and will avoid a switch off by regulator_late_cleanup()
-+	//  */
-+	// ret = dev_pm_opp_set_opp(dev, opp);
-+	// if (ret) {
-+	// 	DRM_DEV_ERROR(dev, "Couldn't set recommended OPP\n");
-+	// 	return ret;
-+	// }
++	opp = devfreq_recommended_opp(dev, &cur_freq, 0);
++	if (IS_ERR(opp))
++		return PTR_ERR(opp);
++
++	panthor_devfreq_profile.initial_freq = cur_freq;
++	ptdev->current_frequency = cur_freq;
++	/*
++	 * Set the recommend OPP this will enable and configure the regulator
++	 * if any and will avoid a switch off by regulator_late_cleanup()
++	 */
++	ret = dev_pm_opp_set_opp(dev, opp);
++	if (ret) {
++		DRM_DEV_ERROR(dev, "Couldn't set recommended OPP\n");
++		dev_pm_opp_put(opp);
++		return ret;
++	}
++
++	/* Find the fastest defined rate  */
++	opp = dev_pm_opp_find_freq_floor(dev, &freq);
++	if (IS_ERR(opp))
++		return PTR_ERR(opp);
++	ptdev->fast_rate = freq;
 +
 +	dev_pm_opp_put(opp);
-+
-+	if (devfreq_init_freq_table_locked(dev, &panthor_devfreq_profile)) {
-+		dev_err(dev, "devfreq_init_freq_table_locked failed\n");
-+		return -EFAULT;
-+	}
 +
 +	/*
 +	 * Setup default thresholds for the simple_ondemand governor.
@@ -4760,7 +4909,6 @@ index 0000000000000..1fd3f468182ab
 +	if (IS_ERR(cooling))
 +		DRM_DEV_INFO(dev, "Failed to register cooling device\n");
 +#endif
-+	dev_err(dev, "%s exit\n", __func__);
 +	return 0;
 +}
 +
@@ -4772,12 +4920,9 @@ index 0000000000000..1fd3f468182ab
 +	int ret;
 +#endif
 +
-+	dev_dbg(ptdev->base.dev, "%s enter\n", __func__);
-+
 +	if (!pdevfreq->devfreq)
 +		return 0;
 +
-+	dev_dbg(ptdev->base.dev, "%s enable regulator\n", __func__);
 +#ifdef CONFIG_ARCH_ROCKCHIP_PM
 +	for (i = 0; i < pdevfreq->nr_regulators; i++) {
 +		if (pdevfreq->regulator[i]) {
@@ -4803,8 +4948,6 @@ index 0000000000000..1fd3f468182ab
 +
 +	panthor_devfreq_reset(pdevfreq);
 +
-+	dev_dbg(ptdev->base.dev, "%s exit\n", __func__);
-+
 +	return devfreq_resume_device(pdevfreq->devfreq);
 +}
 +
@@ -4815,7 +4958,6 @@ index 0000000000000..1fd3f468182ab
 +	// struct rockchip_opp_info *opp_info;
 +	int i, ret;
 +#endif
-+	dev_dbg(ptdev->base.dev, "%s enter\n", __func__);
 +
 +	if (!pdevfreq->devfreq)
 +		return 0;
@@ -4844,7 +4986,6 @@ index 0000000000000..1fd3f468182ab
 +	// rockchip_opp_dvfs_unlock(opp_info);
 +
 +#endif
-+	dev_dbg(ptdev->base.dev, "%s exit\n", __func__);
 +
 +	return devfreq_suspend_device(pdevfreq->devfreq);
 +}
@@ -4882,30 +5023,34 @@ index 0000000000000..1fd3f468182ab
 +}
 diff --git a/drivers/gpu/drm/panthor/panthor_devfreq.h b/drivers/gpu/drm/panthor/panthor_devfreq.h
 new file mode 100644
-index 0000000000000..fb046d2b30793
+index 0000000000000000000000000000000000000000..8239a62f2186628a7a34e1fd90e27499164d8f0e
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_devfreq.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,34 @@
 +/* SPDX-License-Identifier: GPL-2.0 or MIT */
 +/* Copyright 2019 Collabora ltd. */
 +
 +#ifndef __PANTHOR_DEVFREQ_H__
 +#define __PANTHOR_DEVFREQ_H__
 +
++#if !defined(CONFIG_ARCH_ROCKCHIP_PM) && defined(CONFIG_ARCH_ROCKCHIP)
++#define CONFIG_ARCH_ROCKCHIP_PM 1
++#endif
++
++#ifdef CONFIG_ARCH_ROCKCHIP_PM
 +#include <linux/pm_runtime.h>
 +#include <linux/regmap.h>
 +#include <linux/nvmem-consumer.h>
 +#include <linux/soc/rockchip/pvtm.h>
 +#include <soc/rockchip/rockchip_opp_select.h>
 +#include <soc/rockchip/rockchip_system_monitor.h>
++#endif
 +
 +struct devfreq;
 +struct thermal_cooling_device;
 +
 +struct panthor_device;
 +struct panthor_devfreq;
-+
-+#define CONFIG_ARCH_ROCKCHIP_PM 1
 +
 +int panthor_devfreq_init(struct panthor_device *ptdev);
 +
@@ -4918,16 +5063,17 @@ index 0000000000000..fb046d2b30793
 +#endif /* __PANTHOR_DEVFREQ_H__ */
 diff --git a/drivers/gpu/drm/panthor/panthor_device.c b/drivers/gpu/drm/panthor/panthor_device.c
 new file mode 100644
-index 0000000000000..4feded67a47c2
+index 0000000000000000000000000000000000000000..f819c967786d7c6a83b2ef90d933805bf9eec061
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_device.c
-@@ -0,0 +1,589 @@
+@@ -0,0 +1,580 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2018 Marty E. Plummer <hanetzer@startmail.com> */
 +/* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
 +/* Copyright 2023 Collabora ltd. */
 +
 +#include <linux/clk.h>
++#include <linux/mm.h>
 +#include <linux/platform_device.h>
 +#include <linux/pm_domain.h>
 +#include <linux/pm_runtime.h>
@@ -5013,6 +5159,10 @@ index 0000000000000..4feded67a47c2
 +	pm_runtime_dont_use_autosuspend(ptdev->base.dev);
 +	pm_runtime_put_sync_suspend(ptdev->base.dev);
 +
++	/* If PM is disabled, we need to call the suspend handler manually. */
++	if (!IS_ENABLED(CONFIG_PM))
++		panthor_device_suspend(ptdev->base.dev);
++
 +	/* Report the unplug operation as done to unblock concurrent
 +	 * panthor_device_unplug() callers.
 +	 */
@@ -5051,13 +5201,8 @@ index 0000000000000..4feded67a47c2
 +	panthor_gpu_l2_power_on(ptdev);
 +	panthor_mmu_post_reset(ptdev);
 +	ret = panthor_fw_post_reset(ptdev);
-+	if (ret)
-+		goto out_dev_exit;
-+
 +	atomic_set(&ptdev->reset.pending, 0);
-+	panthor_sched_post_reset(ptdev);
-+
-+out_dev_exit:
++	panthor_sched_post_reset(ptdev, ret != 0);
 +	drm_dev_exit(cookie);
 +
 +	if (ret) {
@@ -5073,16 +5218,15 @@ index 0000000000000..4feded67a47c2
 +
 +static void panthor_device_free_page(struct drm_device *ddev, void *data)
 +{
-+	free_page((unsigned long)data);
++	__free_page(data);
 +}
 +
 +int panthor_device_init(struct panthor_device *ptdev)
 +{
++	u32 *dummy_page_virt;
 +	struct resource *res;
 +	struct page *p;
 +	int ret;
-+
-+	dev_err(ptdev->base.dev, "%s enter\n", __func__);
 +
 +	ptdev->coherent = device_get_dma_attr(ptdev->base.dev) == DEV_DMA_COHERENT;
 +
@@ -5095,7 +5239,8 @@ index 0000000000000..4feded67a47c2
 +	if (!p)
 +		return -ENOMEM;
 +
-+	ptdev->pm.dummy_latest_flush = page_address(p);
++	ptdev->pm.dummy_latest_flush = p;
++	dummy_page_virt = page_address(p);
 +	ret = drmm_add_action_or_reset(&ptdev->base, panthor_device_free_page,
 +				       ptdev->pm.dummy_latest_flush);
 +	if (ret)
@@ -5107,7 +5252,7 @@ index 0000000000000..4feded67a47c2
 +	 * happens while the dummy page is mapped. Zero cannot be used because
 +	 * that means 'always flush'.
 +	 */
-+	*ptdev->pm.dummy_latest_flush = 1;
++	*dummy_page_virt = 1;
 +
 +	INIT_WORK(&ptdev->reset.work, panthor_device_reset_work);
 +	ptdev->reset.wq = alloc_ordered_workqueue("panthor-reset-wq", 0);
@@ -5133,29 +5278,26 @@ index 0000000000000..4feded67a47c2
 +
 +	ptdev->phys_addr = res->start;
 +
-+	// ret = devm_pm_runtime_enable(ptdev->base.dev);
-+	// if (ret)
-+	// 	return ret;
-+
-+	// ret = pm_runtime_set_active(ptdev->base.dev);
-+	// if (ret)
-+	// 	dev_warn(ptdev->base.dev, "error setting pm_runtime to active, err: %d\n", ret);
++	#ifdef CONFIG_ARCH_ROCKCHIP_PM
 +	pm_runtime_enable(ptdev->base.dev);
 +	if (!pm_runtime_enabled(ptdev->base.dev))
 +		dev_warn(ptdev->base.dev, "pm_runtime not enabled\n");
++	#else
++	ret = devm_pm_runtime_enable(ptdev->base.dev);
++	if (ret)
++		return ret;
++	#endif
 +
 +	ret = pm_runtime_resume_and_get(ptdev->base.dev);
 +	if (ret)
 +		return ret;
 +
-+	// ret = pm_runtime_get_sync(ptdev->base.dev);
-+	// if (ret < 0) {
-+	// 	dev_err(ptdev->base.dev, "failed to runtime resume device: %d.", ret);
-+	// 	return ret;
-+	// } else if (ret == 1) { 
-+	// 	dev_info(ptdev->base.dev, "chip has NOT been powered off, no need to re-init.");
-+	// }
-+
++	/* If PM is disabled, we need to call panthor_device_resume() manually. */
++	if (!IS_ENABLED(CONFIG_PM)) {
++		ret = panthor_device_resume(ptdev->base.dev);
++		if (ret)
++			return ret;
++	}
 +	ret = panthor_gpu_init(ptdev);
 +	if (ret)
 +		goto err_rpm_put;
@@ -5173,18 +5315,18 @@ index 0000000000000..4feded67a47c2
 +		goto err_unplug_fw;
 +
 +	/* ~3 frames */
++	#ifdef CONFIG_ARCH_ROCKCHIP_PM
 +	pm_runtime_set_autosuspend_delay(ptdev->base.dev, 100);
++	#else
++	pm_runtime_set_autosuspend_delay(ptdev->base.dev, 50);
++	#endif
 +	pm_runtime_use_autosuspend(ptdev->base.dev);
 +
-+	dev_err(ptdev->base.dev, "%s drm_dev_register\n", __func__);
 +	ret = drm_dev_register(&ptdev->base, 0);
 +	if (ret)
 +		goto err_disable_autosuspend;
 +
 +	pm_runtime_put_autosuspend(ptdev->base.dev);
-+
-+	dev_err(ptdev->base.dev, "%s exit\n", __func__);
-+
 +	return 0;
 +
 +err_disable_autosuspend:
@@ -5227,6 +5369,7 @@ index 0000000000000..4feded67a47c2
 +	PANTHOR_EXCEPTION(ACTIVE),
 +	PANTHOR_EXCEPTION(CS_RES_TERM),
 +	PANTHOR_EXCEPTION(CS_CONFIG_FAULT),
++	PANTHOR_EXCEPTION(CS_UNRECOVERABLE),
 +	PANTHOR_EXCEPTION(CS_ENDPOINT_FAULT),
 +	PANTHOR_EXCEPTION(CS_BUS_FAULT),
 +	PANTHOR_EXCEPTION(CS_INSTR_INVALID),
@@ -5282,7 +5425,7 @@ index 0000000000000..4feded67a47c2
 +{
 +	struct vm_area_struct *vma = vmf->vma;
 +	struct panthor_device *ptdev = vma->vm_private_data;
-+	u64 id = (u64)vma->vm_pgoff << PAGE_SHIFT;
++	u64 offset = (u64)vma->vm_pgoff << PAGE_SHIFT;
 +	unsigned long pfn;
 +	pgprot_t pgprot;
 +	vm_fault_t ret;
@@ -5295,12 +5438,12 @@ index 0000000000000..4feded67a47c2
 +	mutex_lock(&ptdev->pm.mmio_lock);
 +	active = atomic_read(&ptdev->pm.state) == PANTHOR_DEVICE_PM_STATE_ACTIVE;
 +
-+	switch (panthor_device_mmio_offset(id)) {
++	switch (offset) {
 +	case DRM_PANTHOR_USER_FLUSH_ID_MMIO_OFFSET:
 +		if (active)
 +			pfn = __phys_to_pfn(ptdev->phys_addr + CSF_GPU_LATEST_FLUSH_ID);
 +		else
-+			pfn = virt_to_pfn(ptdev->pm.dummy_latest_flush);
++			pfn = page_to_pfn(ptdev->pm.dummy_latest_flush);
 +		break;
 +
 +	default:
@@ -5326,13 +5469,17 @@ index 0000000000000..4feded67a47c2
 +
 +int panthor_device_mmap_io(struct panthor_device *ptdev, struct vm_area_struct *vma)
 +{
-+	u64 id = (u64)vma->vm_pgoff << PAGE_SHIFT;
++	u64 offset = (u64)vma->vm_pgoff << PAGE_SHIFT;
 +
-+	switch (panthor_device_mmio_offset(id)) {
++	if ((vma->vm_flags & VM_SHARED) == 0)
++		return -EINVAL;
++
++	switch (offset) {
 +	case DRM_PANTHOR_USER_FLUSH_ID_MMIO_OFFSET:
 +		if (vma->vm_end - vma->vm_start != PAGE_SIZE ||
 +		    (vma->vm_flags & (VM_WRITE | VM_EXEC)))
 +			return -EINVAL;
++		vma->vm_flags &= ~VM_MAYWRITE;
 +
 +		break;
 +
@@ -5343,19 +5490,15 @@ index 0000000000000..4feded67a47c2
 +	/* Defer actual mapping to the fault handler. */
 +	vma->vm_private_data = ptdev;
 +	vma->vm_ops = &panthor_mmio_vm_ops;
-+	vma->vm_flags |=
-+		     VM_IO | VM_DONTCOPY | VM_DONTEXPAND |
-+		     VM_NORESERVE | VM_DONTDUMP | VM_PFNMAP;
++	vma->vm_flags |= (VM_IO | VM_DONTCOPY | VM_DONTEXPAND |
++			    VM_NORESERVE | VM_DONTDUMP | VM_PFNMAP);
 +	return 0;
 +}
 +
-+#ifdef CONFIG_PM
 +int panthor_device_resume(struct device *dev)
 +{
 +	struct panthor_device *ptdev = dev_get_drvdata(dev);
 +	int ret, cookie;
-+
-+	dev_dbg(dev, "%s enter\n", __func__);
 +
 +	if (atomic_read(&ptdev->pm.state) != PANTHOR_DEVICE_PM_STATE_SUSPENDED)
 +		return -EINVAL;
@@ -5383,8 +5526,8 @@ index 0000000000000..4feded67a47c2
 +	    drm_dev_enter(&ptdev->base, &cookie)) {
 +		panthor_gpu_resume(ptdev);
 +		panthor_mmu_resume(ptdev);
-+		ret = drm_WARN_ON(&ptdev->base, panthor_fw_resume(ptdev));
-+		if (!ret) {
++		ret = panthor_fw_resume(ptdev);
++		if (!drm_WARN_ON(&ptdev->base, ret)) {
 +			panthor_sched_resume(ptdev);
 +		} else {
 +			panthor_mmu_suspend(ptdev);
@@ -5410,8 +5553,6 @@ index 0000000000000..4feded67a47c2
 +			    DRM_PANTHOR_USER_MMIO_OFFSET, 0, 1);
 +	atomic_set(&ptdev->pm.state, PANTHOR_DEVICE_PM_STATE_ACTIVE);
 +	mutex_unlock(&ptdev->pm.mmio_lock);
-+
-+	dev_dbg(dev, "%s exit\n", __func__);
 +	return 0;
 +
 +err_suspend_devfreq:
@@ -5441,8 +5582,6 @@ index 0000000000000..4feded67a47c2
 +{
 +	struct panthor_device *ptdev = dev_get_drvdata(dev);
 +	int ret, cookie;
-+
-+	dev_dbg(ptdev->base.dev, "%s enter, pm_state:%d\n", __func__, atomic_read(&ptdev->pm.state));
 +
 +	if (atomic_read(&ptdev->pm.state) != PANTHOR_DEVICE_PM_STATE_ACTIVE)
 +		return -EINVAL;
@@ -5492,8 +5631,6 @@ index 0000000000000..4feded67a47c2
 +	clk_disable_unprepare(ptdev->clks.stacks);
 +	clk_disable_unprepare(ptdev->clks.core);
 +	atomic_set(&ptdev->pm.state, PANTHOR_DEVICE_PM_STATE_SUSPENDED);
-+
-+	dev_dbg(ptdev->base.dev, "%s exit\n", __func__);
 +	return 0;
 +
 +err_set_active:
@@ -5510,13 +5647,12 @@ index 0000000000000..4feded67a47c2
 +	mutex_unlock(&ptdev->pm.mmio_lock);
 +	return ret;
 +}
-+#endif
 diff --git a/drivers/gpu/drm/panthor/panthor_device.h b/drivers/gpu/drm/panthor/panthor_device.h
 new file mode 100644
-index 0000000000000..51c9d61b67963
+index 0000000000000000000000000000000000000000..2109905813e8c46c0ff5caee9c799652d962662f
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_device.h
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,386 @@
 +/* SPDX-License-Identifier: GPL-2.0 or MIT */
 +/* Copyright 2018 Marty E. Plummer <hanetzer@startmail.com> */
 +/* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
@@ -5583,6 +5719,25 @@ index 0000000000000..51c9d61b67963
 +
 +	/** @suspended: Set to true when the IRQ is suspended. */
 +	atomic_t suspended;
++};
++
++/**
++ * enum panthor_device_profiling_mode - Profiling state
++ */
++enum panthor_device_profiling_flags {
++	/** @PANTHOR_DEVICE_PROFILING_DISABLED: Profiling is disabled. */
++	PANTHOR_DEVICE_PROFILING_DISABLED = 0,
++
++	/** @PANTHOR_DEVICE_PROFILING_CYCLES: Sampling job cycles. */
++	PANTHOR_DEVICE_PROFILING_CYCLES = BIT(0),
++
++	/** @PANTHOR_DEVICE_PROFILING_TIMESTAMP: Sampling job timestamp. */
++	PANTHOR_DEVICE_PROFILING_TIMESTAMP = BIT(1),
++
++	/** @PANTHOR_DEVICE_PROFILING_ALL: Sampling everything. */
++	PANTHOR_DEVICE_PROFILING_ALL =
++	PANTHOR_DEVICE_PROFILING_CYCLES |
++	PANTHOR_DEVICE_PROFILING_TIMESTAMP,
 +};
 +
 +/**
@@ -5679,8 +5834,17 @@ index 0000000000000..51c9d61b67963
 +		 * Used to replace the real LATEST_FLUSH page when the GPU
 +		 * is suspended.
 +		 */
-+		u32 *dummy_latest_flush;
++		struct page *dummy_latest_flush;
 +	} pm;
++
++	/** @profile_mask: User-set profiling flags for job accounting. */
++	u32 profile_mask;
++
++	/** @current_frequency: Device clock frequency at present. Set by DVFS*/
++	unsigned long current_frequency;
++
++	/** @fast_rate: Maximum device clock frequency. Set by DVFS */
++	unsigned long fast_rate;
 +};
 +
 +/**
@@ -5735,6 +5899,7 @@ index 0000000000000..51c9d61b67963
 +	DRM_PANTHOR_EXCEPTION_CS_RES_TERM = 0x0f,
 +	DRM_PANTHOR_EXCEPTION_MAX_NON_FAULT = 0x3f,
 +	DRM_PANTHOR_EXCEPTION_CS_CONFIG_FAULT = 0x40,
++	DRM_PANTHOR_EXCEPTION_CS_UNRECOVERABLE = 0x41,
 +	DRM_PANTHOR_EXCEPTION_CS_ENDPOINT_FAULT = 0x44,
 +	DRM_PANTHOR_EXCEPTION_CS_BUS_FAULT = 0x48,
 +	DRM_PANTHOR_EXCEPTION_CS_INSTR_INVALID = 0x49,
@@ -5842,31 +6007,18 @@ index 0000000000000..51c9d61b67963
 +												\
 +static inline void panthor_ ## __name ## _irq_suspend(struct panthor_irq *pirq)			\
 +{												\
-+	int cookie;										\
-+												\
-+	atomic_set(&pirq->suspended, true);							\
-+												\
-+	if (drm_dev_enter(&pirq->ptdev->base, &cookie)) {					\
-+		gpu_write(pirq->ptdev, __reg_prefix ## _INT_MASK, 0);				\
-+		synchronize_irq(pirq->irq);							\
-+		drm_dev_exit(cookie);								\
-+	}											\
-+												\
 +	pirq->mask = 0;										\
++	gpu_write(pirq->ptdev, __reg_prefix ## _INT_MASK, 0);					\
++	synchronize_irq(pirq->irq);								\
++	atomic_set(&pirq->suspended, true);							\
 +}												\
 +												\
 +static inline void panthor_ ## __name ## _irq_resume(struct panthor_irq *pirq, u32 mask)	\
 +{												\
-+	int cookie;										\
-+												\
 +	atomic_set(&pirq->suspended, false);							\
 +	pirq->mask = mask;									\
-+												\
-+	if (drm_dev_enter(&pirq->ptdev->base, &cookie)) {					\
-+		gpu_write(pirq->ptdev, __reg_prefix ## _INT_CLEAR, mask);			\
-+		gpu_write(pirq->ptdev, __reg_prefix ## _INT_MASK, mask);			\
-+		drm_dev_exit(cookie);								\
-+	}											\
++	gpu_write(pirq->ptdev, __reg_prefix ## _INT_CLEAR, mask);				\
++	gpu_write(pirq->ptdev, __reg_prefix ## _INT_MASK, mask);				\
 +}												\
 +												\
 +static int panthor_request_ ## __name ## _irq(struct panthor_device *ptdev,			\
@@ -5884,39 +6036,15 @@ index 0000000000000..51c9d61b67963
 +					 pirq);							\
 +}
 +
-+/**
-+ * panthor_device_mmio_offset() - Turn a user MMIO offset into a kernel one
-+ * @offset: Offset to convert.
-+ *
-+ * With 32-bit systems being limited by the 32-bit representation of mmap2's
-+ * pgoffset field, we need to make the MMIO offset arch specific. This function
-+ * converts a user MMIO offset into something the kernel driver understands.
-+ *
-+ * If the kernel and userspace architecture match, the offset is unchanged. If
-+ * the kernel is 64-bit and userspace is 32-bit, the offset is adjusted to match
-+ * 64-bit offsets. 32-bit kernel with 64-bit userspace is impossible.
-+ *
-+ * Return: Adjusted offset.
-+ */
-+static inline u64 panthor_device_mmio_offset(u64 offset)
-+{
-+#ifdef CONFIG_ARM64
-+	if (test_tsk_thread_flag(current, TIF_32BIT))
-+		offset += DRM_PANTHOR_USER_MMIO_OFFSET_64BIT - DRM_PANTHOR_USER_MMIO_OFFSET_32BIT;
-+#endif
-+
-+	return offset;
-+}
-+
 +extern struct workqueue_struct *panthor_cleanup_wq;
 +
 +#endif
 diff --git a/drivers/gpu/drm/panthor/panthor_drv.c b/drivers/gpu/drm/panthor/panthor_drv.c
 new file mode 100644
-index 0000000000000..e733b722a4c70
+index 0000000000000000000000000000000000000000..de906984a6a11cbe39e7731d5bac2d0258e3835e
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_drv.c
-@@ -0,0 +1,1490 @@
+@@ -0,0 +1,1528 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2018 Marty E. Plummer <hanetzer@startmail.com> */
 +/* Copyright 2019 Linaro, Ltd., Rob Herring <robh@kernel.org> */
@@ -5929,6 +6057,7 @@ index 0000000000000..e733b722a4c70
 +#include <linux/platform_device.h>
 +#include <linux/pm_runtime.h>
 +
++#include <drm/drm_auth.h>
 +#include <drm/drm_debugfs.h>
 +#include <drm/drm_drv.h>
 +#include <drm/drm_exec.h>
@@ -6006,14 +6135,14 @@ index 0000000000000..e733b722a4c70
 +	void *out_alloc;
 +	u32 i;
 +
++	if (!in->count)
++		return NULL;
++
 +	/* User stride must be at least the minimum object size, otherwise it might
 +	 * lack useful information.
 +	 */
 +	if (in->stride < min_stride)
 +		return ERR_PTR(-EINVAL);
-+
-+	if (!in->count)
-+		return NULL;
 +
 +	out_alloc = kvmalloc_array(in->count, obj_size, GFP_KERNEL);
 +	if (!out_alloc)
@@ -6925,6 +7054,24 @@ index 0000000000000..e733b722a4c70
 +	return panthor_group_destroy(pfile, args->group_handle);
 +}
 +
++static int group_priority_permit(struct drm_file *file,
++				 u8 priority)
++{
++	/* Ensure that priority is valid */
++	if (priority > PANTHOR_GROUP_PRIORITY_HIGH)
++		return -EINVAL;
++
++	/* Medium priority and below are always allowed */
++	if (priority <= PANTHOR_GROUP_PRIORITY_MEDIUM)
++		return 0;
++
++	/* Higher priorities require CAP_SYS_NICE or DRM_MASTER */
++	if (capable(CAP_SYS_NICE) || drm_is_current_master(file))
++		return 0;
++
++	return -EACCES;
++}
++
 +static int panthor_ioctl_group_create(struct drm_device *ddev, void *data,
 +				      struct drm_file *file)
 +{
@@ -6937,6 +7084,10 @@ index 0000000000000..e733b722a4c70
 +		return -EINVAL;
 +
 +	ret = PANTHOR_UOBJ_GET_ARRAY(queue_args, &args->queues);
++	if (ret)
++		return ret;
++
++	ret = group_priority_permit(file, args->priority);
 +	if (ret)
 +		return ret;
 +
@@ -7019,8 +7170,8 @@ index 0000000000000..e733b722a4c70
 +		return -EINVAL;
 +
 +	pool = panthor_vm_get_heap_pool(vm, false);
-+	if (!pool) {
-+		ret = -EINVAL;
++	if (IS_ERR(pool)) {
++		ret = PTR_ERR(pool);
 +		goto out_put_vm;
 +	}
 +
@@ -7259,7 +7410,22 @@ index 0000000000000..e733b722a4c70
 +	if (!drm_dev_enter(file->minor->dev, &cookie))
 +		return -ENODEV;
 +
-+	if (panthor_device_mmio_offset(offset) >= DRM_PANTHOR_USER_MMIO_OFFSET)
++#ifdef CONFIG_ARM64
++	/*
++	 * With 32-bit systems being limited by the 32-bit representation of
++	 * mmap2's pgoffset field, we need to make the MMIO offset arch
++	 * specific. This converts a user MMIO offset into something the kernel
++	 * driver understands.
++	 */
++	if (test_tsk_thread_flag(current, TIF_32BIT) &&
++	    offset >= DRM_PANTHOR_USER_MMIO_OFFSET_32BIT) {
++		offset += DRM_PANTHOR_USER_MMIO_OFFSET_64BIT -
++			  DRM_PANTHOR_USER_MMIO_OFFSET_32BIT;
++		vma->vm_pgoff = offset >> PAGE_SHIFT;
++	}
++#endif
++
++	if (offset >= DRM_PANTHOR_USER_MMIO_OFFSET)
 +		ret = panthor_device_mmap_io(ptdev, vma);
 +	else
 +		ret = drm_gem_mmap(filp, vma);
@@ -7311,7 +7477,7 @@ index 0000000000000..e733b722a4c70
 +#ifdef CONFIG_DEBUG_FS
 +	.debugfs_init = panthor_debugfs_init,
 +#endif
-+	.gem_prime_mmap     = drm_gem_prime_mmap,
++	.gem_prime_mmap = drm_gem_prime_mmap,
 +};
 +
 +static int panthor_probe(struct platform_device *pdev)
@@ -7320,7 +7486,7 @@ index 0000000000000..e733b722a4c70
 +
 +	ptdev = devm_drm_dev_alloc(&pdev->dev, &panthor_drm_driver,
 +				   struct panthor_device, base);
-+	if (!ptdev)
++	if (IS_ERR(ptdev))
 +		return -ENOMEM;
 +
 +	platform_set_drvdata(pdev, ptdev);
@@ -7353,7 +7519,7 @@ index 0000000000000..e733b722a4c70
 +	.remove = panthor_remove,
 +	.driver = {
 +		.name = "panthor",
-+		.pm = &panthor_pm_ops,
++		.pm = pm_ptr(&panthor_pm_ops),
 +		.of_match_table = dt_match,
 +	},
 +};
@@ -7409,10 +7575,10 @@ index 0000000000000..e733b722a4c70
 +MODULE_LICENSE("Dual MIT/GPL");
 diff --git a/drivers/gpu/drm/panthor/panthor_fw.c b/drivers/gpu/drm/panthor/panthor_fw.c
 new file mode 100644
-index 0000000000000..1c915aa645d38
+index 0000000000000000000000000000000000000000..3ad1f0b7e04175cc387f41f79206ee2bf96e22d6
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_fw.c
-@@ -0,0 +1,1361 @@
+@@ -0,0 +1,1369 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2023 Collabora ltd. */
 +
@@ -7722,7 +7888,7 @@ index 0000000000000..1c915aa645d38
 +struct panthor_fw_cs_iface *
 +panthor_fw_get_cs_iface(struct panthor_device *ptdev, u32 csg_slot, u32 cs_slot)
 +{
-+	if (drm_WARN_ON(&ptdev->base, csg_slot >= MAX_CSGS || cs_slot > MAX_CS_PER_CSG))
++	if (drm_WARN_ON(&ptdev->base, csg_slot >= MAX_CSGS || cs_slot >= MAX_CS_PER_CSG))
 +		return NULL;
 +
 +	return &ptdev->fw->iface.streams[csg_slot][cs_slot];
@@ -7867,7 +8033,7 @@ index 0000000000000..1c915aa645d38
 +
 +	ret = panthor_kernel_bo_vmap(mem);
 +	if (ret) {
-+		panthor_kernel_bo_destroy(panthor_fw_vm(ptdev), mem);
++		panthor_kernel_bo_destroy(mem);
 +		return ERR_PTR(ret);
 +	}
 +
@@ -7901,6 +8067,7 @@ index 0000000000000..1c915aa645d38
 +					 struct panthor_fw_binary_iter *iter,
 +					 u32 ehdr)
 +{
++	ssize_t vm_pgsz = panthor_vm_page_size(ptdev->fw->vm);
 +	struct panthor_fw_binary_section_entry_hdr hdr;
 +	struct panthor_fw_section *section;
 +	u32 section_size;
@@ -7929,8 +8096,7 @@ index 0000000000000..1c915aa645d38
 +		return -EINVAL;
 +	}
 +
-+	if ((hdr.va.start & ~PAGE_MASK) != 0 ||
-+	    (hdr.va.end & ~PAGE_MASK) != 0) {
++	if (!IS_ALIGNED(hdr.va.start, vm_pgsz) || !IS_ALIGNED(hdr.va.end, vm_pgsz)) {
 +		drm_err(&ptdev->base, "Firmware corrupted, virtual addresses not page aligned: 0x%x-0x%x\n",
 +			hdr.va.start, hdr.va.end);
 +		return -EINVAL;
@@ -8497,11 +8663,18 @@ index 0000000000000..1c915aa645d38
 +		if (!ret)
 +			goto out;
 +
-+		/* Force a disable, so we get a fresh boot on the next
-+		 * panthor_fw_start() call.
++		/* Forcibly reset the MCU and force a slow reset, so we get a
++		 * fresh boot on the next panthor_fw_start() call.
 +		 */
-+		gpu_write(ptdev, MCU_CONTROL, MCU_CONTROL_DISABLE);
++		panthor_fw_stop(ptdev);
++		ptdev->fw->fast_reset = false;
 +		drm_err(&ptdev->base, "FW fast reset failed, trying a slow reset");
++
++		ret = panthor_vm_flush_all(ptdev->fw->vm);
++		if (ret) {
++			drm_err(&ptdev->base, "FW slow reset failed (couldn't flush FW's AS l2cache)");
++			return ret;
++		}
 +	}
 +
 +	/* Reload all sections, including RO ones. We're not supposed
@@ -8512,7 +8685,7 @@ index 0000000000000..1c915aa645d38
 +
 +	ret = panthor_fw_start(ptdev);
 +	if (ret) {
-+		drm_err(&ptdev->base, "FW slow reset failed");
++		drm_err(&ptdev->base, "FW slow reset failed (couldn't start the FW )");
 +		return ret;
 +	}
 +
@@ -8547,7 +8720,7 @@ index 0000000000000..1c915aa645d38
 +	panthor_fw_stop(ptdev);
 +
 +	list_for_each_entry(section, &ptdev->fw->sections, node)
-+		panthor_kernel_bo_destroy(panthor_fw_vm(ptdev), section->mem);
++		panthor_kernel_bo_destroy(section->mem);
 +
 +	/* We intentionally don't call panthor_vm_idle() and let
 +	 * panthor_mmu_unplug() release the AS we acquired with
@@ -8555,6 +8728,7 @@ index 0000000000000..1c915aa645d38
 +	 * state to keep the active_refcnt balanced.
 +	 */
 +	panthor_vm_put(ptdev->fw->vm);
++	ptdev->fw->vm = NULL;
 +
 +	panthor_gpu_power_off(ptdev, L2, ptdev->gpu_info.l2_present, 20000);
 +}
@@ -8776,7 +8950,7 @@ index 0000000000000..1c915aa645d38
 +MODULE_FIRMWARE("arm/mali/arch10.8/mali_csffw.bin");
 diff --git a/drivers/gpu/drm/panthor/panthor_fw.h b/drivers/gpu/drm/panthor/panthor_fw.h
 new file mode 100644
-index 0000000000000..22448abde9923
+index 0000000000000000000000000000000000000000..22448abde992324529cce5599e0bb84b30eeccda
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_fw.h
 @@ -0,0 +1,503 @@
@@ -9285,10 +9459,10 @@ index 0000000000000..22448abde9923
 +#endif
 diff --git a/drivers/gpu/drm/panthor/panthor_gem.c b/drivers/gpu/drm/panthor/panthor_gem.c
 new file mode 100644
-index 0000000000000..454b65dbc8a04
+index 0000000000000000000000000000000000000000..a275bc765a4ae0fe2a8d67fe8fcb728f11242fc1
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_gem.c
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,237 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
 +/* Copyright 2023 Collabora ltd. */
@@ -9317,26 +9491,25 @@ index 0000000000000..454b65dbc8a04
 +
 +/**
 + * panthor_kernel_bo_destroy() - Destroy a kernel buffer object
-+ * @vm: The VM this BO was mapped to.
 + * @bo: Kernel buffer object to destroy. If NULL or an ERR_PTR(), the destruction
 + * is skipped.
 + */
-+void panthor_kernel_bo_destroy(struct panthor_vm *vm,
-+			       struct panthor_kernel_bo *bo)
++void panthor_kernel_bo_destroy(struct panthor_kernel_bo *bo)
 +{
++	struct panthor_vm *vm;
 +	int ret;
 +
 +	if (IS_ERR_OR_NULL(bo))
 +		return;
 +
++	vm = bo->vm;
 +	panthor_kernel_bo_vunmap(bo);
 +
 +	if (drm_WARN_ON(bo->obj->dev,
 +			to_panthor_bo(bo->obj)->exclusive_vm_root_gem != panthor_vm_root_gem(vm)))
 +		goto out_free_bo;
 +
-+	ret = panthor_vm_unmap_range(vm, bo->va_node.start,
-+				     panthor_kernel_bo_size(bo));
++	ret = panthor_vm_unmap_range(vm, bo->va_node.start, bo->va_node.size);
 +	if (ret)
 +		goto out_free_bo;
 +
@@ -9344,6 +9517,7 @@ index 0000000000000..454b65dbc8a04
 +	drm_gem_object_put(bo->obj);
 +
 +out_free_bo:
++	panthor_vm_put(vm);
 +	kfree(bo);
 +}
 +
@@ -9385,10 +9559,16 @@ index 0000000000000..454b65dbc8a04
 +	}
 +
 +	bo = to_panthor_bo(&obj->base);
-+	size = obj->base.size;
 +	kbo->obj = &obj->base;
 +	bo->flags = bo_flags;
 +
++	/* The system and GPU MMU page size might differ, which becomes a
++	 * problem for FW sections that need to be mapped at explicit address
++	 * since our PAGE_SIZE alignment might cover a VA range that's
++	 * expected to be used for another section.
++	 * Make sure we never map more than we need.
++	 */
++	size = ALIGN(size, panthor_vm_page_size(vm));
 +	ret = panthor_vm_alloc_va(vm, gpu_va, size, &kbo->va_node);
 +	if (ret)
 +		goto err_put_obj;
@@ -9397,6 +9577,7 @@ index 0000000000000..454b65dbc8a04
 +	if (ret)
 +		goto err_free_va;
 +
++	kbo->vm = panthor_vm_get(vm);
 +	bo->exclusive_vm_root_gem = panthor_vm_root_gem(vm);
 +	drm_gem_object_get(bo->exclusive_vm_root_gem);
 +	bo->base.base.resv = bo->exclusive_vm_root_gem->resv;
@@ -9521,10 +9702,10 @@ index 0000000000000..454b65dbc8a04
 +}
 diff --git a/drivers/gpu/drm/panthor/panthor_gem.h b/drivers/gpu/drm/panthor/panthor_gem.h
 new file mode 100644
-index 0000000000000..d05924786e443
+index 0000000000000000000000000000000000000000..c3ccbde6500fcf2338e12ef151fa7ec6585e47e7
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_gem.h
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,142 @@
 +/* SPDX-License-Identifier: GPL-2.0 or MIT */
 +/* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
 +/* Copyright 2023 Collabora ltd. */
@@ -9586,6 +9767,11 @@ index 0000000000000..d05924786e443
 +	 * @obj: The GEM object backing this kernel buffer object.
 +	 */
 +	struct drm_gem_object *obj;
++
++	/**
++	 * @vm: VM this private buffer is attached to.
++	 */
++	struct panthor_vm *vm;
 +
 +	/**
 +	 * @va_node: VA space allocated to this GEM.
@@ -9659,16 +9845,15 @@ index 0000000000000..d05924786e443
 +			 size_t size, u32 bo_flags, u32 vm_map_flags,
 +			 u64 gpu_va);
 +
-+void panthor_kernel_bo_destroy(struct panthor_vm *vm,
-+			       struct panthor_kernel_bo *bo);
++void panthor_kernel_bo_destroy(struct panthor_kernel_bo *bo);
 +
 +#endif /* __PANTHOR_GEM_H__ */
 diff --git a/drivers/gpu/drm/panthor/panthor_gpu.c b/drivers/gpu/drm/panthor/panthor_gpu.c
 new file mode 100644
-index 0000000000000..c1d6027f1d17e
+index 0000000000000000000000000000000000000000..1423699b0249080cbc965b42273dff964fea8249
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_gpu.c
-@@ -0,0 +1,489 @@
+@@ -0,0 +1,483 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2018 Marty E. Plummer <hanetzer@startmail.com> */
 +/* Copyright 2019 Linaro, Ltd., Rob Herring <robh@kernel.org> */
@@ -9875,10 +10060,8 @@ index 0000000000000..c1d6027f1d17e
 +	spin_lock_init(&gpu->reqs_lock);
 +	init_waitqueue_head(&gpu->reqs_acked);
 +	ptdev->gpu = gpu;
-+	dev_err(ptdev->base.dev, "%s panthor_gpu_init_info\n", __func__);
 +	panthor_gpu_init_info(ptdev);
 +
-+	dev_err(ptdev->base.dev, "%s dma_set_max_seg_size\n", __func__);
 +	dma_set_max_seg_size(ptdev->base.dev, UINT_MAX);
 +	pa_bits = GPU_MMU_FEATURES_PA_BITS(ptdev->gpu_info.mmu_features);
 +	ret = dma_set_mask_and_coherent(ptdev->base.dev, DMA_BIT_MASK(pa_bits));
@@ -9886,15 +10069,11 @@ index 0000000000000..c1d6027f1d17e
 +		return ret;
 +
 +	irq = platform_get_irq_byname(to_platform_device(ptdev->base.dev), "gpu");
-+	if (irq <= 0)
-+		return ret;
-+	
-+	dev_err(ptdev->base.dev, "%s panthor_request_gpu_irq\n", __func__);
++	if (irq < 0)
++		return irq;
 +	ret = panthor_request_gpu_irq(ptdev, &ptdev->gpu->irq, irq, GPU_INTERRUPTS_MASK);
 +	if (ret)
 +		return ret;
-+	
-+	dev_err(ptdev->base.dev, "%s exit\n", __func__);
 +
 +	return 0;
 +}
@@ -10011,7 +10190,7 @@ index 0000000000000..c1d6027f1d17e
 +						 val, (mask32 & val) == mask32,
 +						 100, timeout_us);
 +		if (ret) {
-+			drm_err(&ptdev->base, "timeout waiting on %s:%llx readyness",
++			drm_err(&ptdev->base, "timeout waiting on %s:%llx readiness",
 +				blk_name, mask);
 +			return ret;
 +		}
@@ -10160,7 +10339,7 @@ index 0000000000000..c1d6027f1d17e
 +}
 diff --git a/drivers/gpu/drm/panthor/panthor_gpu.h b/drivers/gpu/drm/panthor/panthor_gpu.h
 new file mode 100644
-index 0000000000000..bba7555dd3c64
+index 0000000000000000000000000000000000000000..bba7555dd3c649f4727b521c24d7ce35e8b5c3bd
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_gpu.h
 @@ -0,0 +1,52 @@
@@ -10218,10 +10397,10 @@ index 0000000000000..bba7555dd3c64
 +#endif
 diff --git a/drivers/gpu/drm/panthor/panthor_heap.c b/drivers/gpu/drm/panthor/panthor_heap.c
 new file mode 100644
-index 0000000000000..287d237e248c5
+index 0000000000000000000000000000000000000000..fd524f578ce3db15a05fd7056e9b283e78f64108
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_heap.c
-@@ -0,0 +1,596 @@
+@@ -0,0 +1,604 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2023 Collabora ltd. */
 +
@@ -10350,7 +10529,7 @@ index 0000000000000..287d237e248c5
 +	heap->chunk_count--;
 +	mutex_unlock(&heap->lock);
 +
-+	panthor_kernel_bo_destroy(vm, chunk->bo);
++	panthor_kernel_bo_destroy(chunk->bo);
 +	kfree(chunk);
 +}
 +
@@ -10406,7 +10585,7 @@ index 0000000000000..287d237e248c5
 +	return 0;
 +
 +err_destroy_bo:
-+	panthor_kernel_bo_destroy(vm, chunk->bo);
++	panthor_kernel_bo_destroy(chunk->bo);
 +
 +err_free_chunk:
 +	kfree(chunk);
@@ -10476,8 +10655,8 @@ index 0000000000000..287d237e248c5
 + * @pool: Pool to instantiate the heap context from.
 + * @initial_chunk_count: Number of chunk allocated at initialization time.
 + * Must be at least 1.
-+ * @chunk_size: The size of each chunk. Must be a power of two between 256k
-+ * and 2M.
++ * @chunk_size: The size of each chunk. Must be page-aligned and lie in the
++ * [128k:8M] range.
 + * @max_chunks: Maximum number of chunks that can be allocated.
 + * @target_in_flight: Maximum number of in-flight render passes.
 + * @heap_ctx_gpu_va: Pointer holding the GPU address of the allocated heap
@@ -10504,8 +10683,11 @@ index 0000000000000..287d237e248c5
 +	if (initial_chunk_count == 0)
 +		return -EINVAL;
 +
-+	if (hweight32(chunk_size) != 1 ||
-+	    chunk_size < SZ_256K || chunk_size > SZ_2M)
++	if (initial_chunk_count > max_chunks)
++		return -EINVAL;
++
++	if (!IS_ALIGNED(chunk_size, PAGE_SIZE) ||
++	    chunk_size < SZ_128K || chunk_size > SZ_8M)
 +		return -EINVAL;
 +
 +	down_read(&pool->lock);
@@ -10543,7 +10725,8 @@ index 0000000000000..287d237e248c5
 +	if (!pool->vm) {
 +		ret = -EINVAL;
 +	} else {
-+		ret = xa_alloc(&pool->xa, &id, heap, XA_LIMIT(1, MAX_HEAPS_PER_POOL), GFP_KERNEL);
++		ret = xa_alloc(&pool->xa, &id, heap,
++			       XA_LIMIT(0, MAX_HEAPS_PER_POOL - 1), GFP_KERNEL);
 +		if (!ret) {
 +			void *gpu_ctx = panthor_get_heap_ctx(pool, id);
 +
@@ -10614,7 +10797,7 @@ index 0000000000000..287d237e248c5
 +	mutex_unlock(&heap->lock);
 +
 +	if (removed) {
-+		panthor_kernel_bo_destroy(pool->vm, chunk->bo);
++		panthor_kernel_bo_destroy(chunk->bo);
 +		kfree(chunk);
 +		ret = 0;
 +	} else {
@@ -10633,6 +10816,13 @@ index 0000000000000..287d237e248c5
 + * @renderpasses_in_flight: Number of render passes currently in-flight.
 + * @pending_frag_count: Number of fragment jobs waiting for execution/completion.
 + * @new_chunk_gpu_va: Pointer used to return the chunk VA.
++ *
++ * Return:
++ * - 0 if a new heap was allocated
++ * - -ENOMEM if the tiler context reached the maximum number of chunks
++ *   or if too many render passes are in-flight
++ *   or if the allocation failed
++ * - -EINVAL if any of the arguments passed to panthor_heap_grow() is invalid
 + */
 +int panthor_heap_grow(struct panthor_heap_pool *pool,
 +		      u64 heap_gpu_va,
@@ -10662,10 +10852,7 @@ index 0000000000000..287d237e248c5
 +	 * handler provided by the userspace driver, if any).
 +	 */
 +	if (renderpasses_in_flight > heap->target_in_flight ||
-+	    (pending_frag_count > 0 && heap->chunk_count >= heap->max_chunks)) {
-+		ret = -EBUSY;
-+		goto out_unlock;
-+	} else if (heap->chunk_count >= heap->max_chunks) {
++	    heap->chunk_count >= heap->max_chunks) {
 +		ret = -ENOMEM;
 +		goto out_unlock;
 +	}
@@ -10759,7 +10946,7 @@ index 0000000000000..287d237e248c5
 +	pool->vm = vm;
 +	pool->ptdev = ptdev;
 +	init_rwsem(&pool->lock);
-+	xa_init_flags(&pool->xa, XA_FLAGS_ALLOC1);
++	xa_init_flags(&pool->xa, XA_FLAGS_ALLOC);
 +	kref_init(&pool->refcount);
 +
 +	pool->gpu_contexts = panthor_kernel_bo_create(ptdev, vm, bosize,
@@ -10810,7 +10997,7 @@ index 0000000000000..287d237e248c5
 +		drm_WARN_ON(&pool->ptdev->base, panthor_heap_destroy_locked(pool, i));
 +
 +	if (!IS_ERR_OR_NULL(pool->gpu_contexts))
-+		panthor_kernel_bo_destroy(pool->vm, pool->gpu_contexts);
++		panthor_kernel_bo_destroy(pool->gpu_contexts);
 +
 +	/* Reflects the fact the pool has been destroyed. */
 +	pool->vm = NULL;
@@ -10820,7 +11007,7 @@ index 0000000000000..287d237e248c5
 +}
 diff --git a/drivers/gpu/drm/panthor/panthor_heap.h b/drivers/gpu/drm/panthor/panthor_heap.h
 new file mode 100644
-index 0000000000000..25a5f2bba4457
+index 0000000000000000000000000000000000000000..25a5f2bba44570fc4f9895dfaa141eb6049bfa66
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_heap.h
 @@ -0,0 +1,39 @@
@@ -10865,10 +11052,10 @@ index 0000000000000..25a5f2bba4457
 +#endif
 diff --git a/drivers/gpu/drm/panthor/panthor_mmu.c b/drivers/gpu/drm/panthor/panthor_mmu.c
 new file mode 100644
-index 0000000000000..936a246090a25
+index 0000000000000000000000000000000000000000..6b13f5fb23ac4012dcba85b57c4e400fde11ccb0
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_mmu.c
-@@ -0,0 +1,2771 @@
+@@ -0,0 +1,2818 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
 +/* Copyright 2023 Collabora ltd. */
@@ -11289,7 +11476,7 @@ index 0000000000000..936a246090a25
 + * Having a kmem_cache allows us to speed allocations.
 + */
 +static struct kmem_cache *pt_cache;
-+#if 0
++
 +/**
 + * alloc_pt() - Custom page table allocator
 + * @cookie: Cookie passed at page table allocation time.
@@ -11372,7 +11559,6 @@ index 0000000000000..936a246090a25
 +	/* Return the page to the pt_cache. */
 +	kmem_cache_free(pt_cache, data);
 +}
-+#endif
 +
 +static int wait_ready(struct panthor_device *ptdev, u32 as_nr)
 +{
@@ -11448,6 +11634,12 @@ index 0000000000000..936a246090a25
 +
 +	if (as_nr < 0)
 +		return 0;
++
++	/*
++	 * If the AS number is greater than zero, then we can be sure
++	 * the device is up and running, so we don't need to explicitly
++	 * power it up
++	 */
 +
 +	if (op != AS_COMMAND_UNLOCK)
 +		lock_region(ptdev, as_nr, iova, size);
@@ -11693,6 +11885,14 @@ index 0000000000000..936a246090a25
 +	mutex_unlock(&ptdev->mmu->as.slots_lock);
 +}
 +
++u32 panthor_vm_page_size(struct panthor_vm *vm)
++{
++	const struct io_pgtable *pgt = io_pgtable_ops_to_pgtable(vm->pgtbl_ops);
++	u32 pg_shift = ffs(pgt->cfg.pgsize_bitmap) - 1;
++
++	return 1u << pg_shift;
++}
++
 +static void panthor_vm_stop(struct panthor_vm *vm)
 +{
 +	drm_sched_stop(&vm->sched, NULL);
@@ -11747,12 +11947,21 @@ index 0000000000000..936a246090a25
 +	if (!drm_dev_enter(&ptdev->base, &cookie))
 +		return 0;
 +
-+	/* Flush the PTs only if we're already awake */
-+	if (pm_runtime_active(ptdev->base.dev))
-+		ret = mmu_hw_do_operation(vm, iova, size, AS_COMMAND_FLUSH_PT);
++	ret = mmu_hw_do_operation(vm, iova, size, AS_COMMAND_FLUSH_PT);
 +
 +	drm_dev_exit(cookie);
 +	return ret;
++}
++
++/**
++ * panthor_vm_flush_all() - Flush L2 caches for the entirety of a VM's AS
++ * @vm: VM whose cache to flush
++ *
++ * Return: 0 on success, a negative error code if flush failed.
++ */
++int panthor_vm_flush_all(struct panthor_vm *vm)
++{
++	return panthor_vm_flush_range(vm, vm->base.mm_start, vm->base.mm_range);
 +}
 +
 +static int panthor_vm_unmap_pages(struct panthor_vm *vm, u64 iova, u64 size)
@@ -11840,6 +12049,8 @@ index 0000000000000..936a246090a25
 +
 +		if (!size)
 +			break;
++
++		offset = 0;
 +	}
 +
 +	return panthor_vm_flush_range(vm, start_iova, iova - start_iova);
@@ -11883,12 +12094,13 @@ index 0000000000000..936a246090a25
 +panthor_vm_alloc_va(struct panthor_vm *vm, u64 va, u64 size,
 +		    struct drm_mm_node *va_node)
 +{
++	ssize_t vm_pgsz = panthor_vm_page_size(vm);
 +	int ret;
 +
-+	if (!size || (size & ~PAGE_MASK))
++	if (!size || !IS_ALIGNED(size, vm_pgsz))
 +		return -EINVAL;
 +
-+	if (va != PANTHOR_VM_KERNEL_AUTO_VA && (va & ~PAGE_MASK))
++	if (va != PANTHOR_VM_KERNEL_AUTO_VA && !IS_ALIGNED(va, vm_pgsz))
 +		return -EINVAL;
 +
 +	mutex_lock(&vm->mm_lock);
@@ -12113,9 +12325,17 @@ index 0000000000000..936a246090a25
 +		goto err_cleanup;
 +	}
 +
++	/* drm_gpuvm_bo_obtain_prealloc() will call drm_gpuvm_bo_put() on our
++	 * pre-allocated BO if the <BO,VM> association exists. Given we
++	 * only have one ref on preallocated_vm_bo, drm_gpuvm_bo_destroy() will
++	 * be called immediately, and we have to hold the VM resv lock when
++	 * calling this function.
++	 */
++	dma_resv_lock(panthor_vm_resv(vm), NULL);
 +	mutex_lock(&bo->gpuva_list_lock);
 +	op_ctx->map.vm_bo = drm_gpuvm_bo_obtain_prealloc(preallocated_vm_bo);
 +	mutex_unlock(&bo->gpuva_list_lock);
++	dma_resv_unlock(panthor_vm_resv(vm));
 +
 +	/* If the a vm_bo for this <VM,BO> combination exists, it already
 +	 * retains a pin ref, and we can release the one we took earlier.
@@ -12141,8 +12361,10 @@ index 0000000000000..936a246090a25
 +	op_ctx->rsvd_page_tables.pages = kcalloc(pt_count,
 +						 sizeof(*op_ctx->rsvd_page_tables.pages),
 +						 GFP_KERNEL);
-+	if (!op_ctx->rsvd_page_tables.pages)
++	if (!op_ctx->rsvd_page_tables.pages) {
++		ret = -ENOMEM;
 +		goto err_cleanup;
++	}
 +
 +	ret = kmem_cache_alloc_bulk(pt_cache, GFP_KERNEL, pt_count,
 +				    op_ctx->rsvd_page_tables.pages);
@@ -12195,8 +12417,10 @@ index 0000000000000..936a246090a25
 +		op_ctx->rsvd_page_tables.pages = kcalloc(pt_count,
 +							 sizeof(*op_ctx->rsvd_page_tables.pages),
 +							 GFP_KERNEL);
-+		if (!op_ctx->rsvd_page_tables.pages)
++		if (!op_ctx->rsvd_page_tables.pages) {
++			ret = -ENOMEM;
 +			goto err_cleanup;
++		}
 +
 +		ret = kmem_cache_alloc_bulk(pt_cache, GFP_KERNEL, pt_count,
 +					    op_ctx->rsvd_page_tables.pages);
@@ -12421,7 +12645,9 @@ index 0000000000000..936a246090a25
 +{
 +	struct panthor_vm *vm;
 +
++	xa_lock(&pool->xa);
 +	vm = panthor_vm_get(xa_load(&pool->xa, handle));
++	xa_unlock(&pool->xa);
 +
 +	return vm;
 +}
@@ -12772,6 +12998,8 @@ index 0000000000000..936a246090a25
 +			vm->heaps.pool = panthor_heap_pool_get(pool);
 +	} else {
 +		pool = panthor_heap_pool_get(vm->heaps.pool);
++		if (!pool)
++			pool = ERR_PTR(-ENOENT);
 +	}
 +	mutex_unlock(&vm->heaps.lock);
 +
@@ -13151,6 +13379,8 @@ index 0000000000000..936a246090a25
 +		.coherent_walk	= ptdev->coherent,
 +		.tlb		= &mmu_tlb_ops,
 +		.iommu_dev	= ptdev->base.dev,
++		.alloc		= alloc_pt,
++		.free		= free_pt,
 +	};
 +
 +	vm->pgtbl_ops = alloc_io_pgtable_ops(ARM_64_LPAE_S1, &pgtbl_cfg, vm);
@@ -13158,6 +13388,9 @@ index 0000000000000..936a246090a25
 +		ret = -EINVAL;
 +		goto err_mm_takedown;
 +	}
++
++	/* Ensure the internal io_pgtable cookie points to our VM */
++	io_pgtable_ops_to_pgtable(vm->pgtbl_ops)->cookie = vm;
 +
 +	/* Bind operations are synchronous for now, no timeout needed. */
 +	ret = drm_sched_init(&vm->sched, &panthor_vm_bind_ops,
@@ -13213,11 +13446,12 @@ index 0000000000000..936a246090a25
 +			       const struct drm_panthor_vm_bind_op *op,
 +			       struct panthor_vm_op_ctx *op_ctx)
 +{
++	ssize_t vm_pgsz = panthor_vm_page_size(vm);
 +	struct drm_gem_object *gem;
 +	int ret;
 +
 +	/* Aligned on page size. */
-+	if ((op->va | op->size) & ~PAGE_MASK)
++	if (!IS_ALIGNED(op->va | op->size, vm_pgsz))
 +		return -EINVAL;
 +
 +	switch (op->flags & DRM_PANTHOR_VM_BIND_OP_TYPE_MASK) {
@@ -13642,10 +13876,10 @@ index 0000000000000..936a246090a25
 +}
 diff --git a/drivers/gpu/drm/panthor/panthor_mmu.h b/drivers/gpu/drm/panthor/panthor_mmu.h
 new file mode 100644
-index 0000000000000..f3c1ed19f973f
+index 0000000000000000000000000000000000000000..8d21e83d8aba1e203df11883122a9e9356787803
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_mmu.h
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,104 @@
 +/* SPDX-License-Identifier: GPL-2.0 or MIT */
 +/* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
 +/* Copyright 2023 Collabora ltd. */
@@ -13678,7 +13912,9 @@ index 0000000000000..f3c1ed19f973f
 +
 +int panthor_vm_active(struct panthor_vm *vm);
 +void panthor_vm_idle(struct panthor_vm *vm);
++u32 panthor_vm_page_size(struct panthor_vm *vm);
 +int panthor_vm_as(struct panthor_vm *vm);
++int panthor_vm_flush_all(struct panthor_vm *vm);
 +
 +struct panthor_heap_pool *
 +panthor_vm_get_heap_pool(struct panthor_vm *vm, bool create);
@@ -13750,7 +13986,7 @@ index 0000000000000..f3c1ed19f973f
 +#endif
 diff --git a/drivers/gpu/drm/panthor/panthor_regs.h b/drivers/gpu/drm/panthor/panthor_regs.h
 new file mode 100644
-index 0000000000000..b7b3b3add1662
+index 0000000000000000000000000000000000000000..b7b3b3add16627cc9d8d9e3f3a0c90a2bb7e1786
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_regs.h
 @@ -0,0 +1,239 @@
@@ -13995,10 +14231,10 @@ index 0000000000000..b7b3b3add1662
 +#endif
 diff --git a/drivers/gpu/drm/panthor/panthor_sched.c b/drivers/gpu/drm/panthor/panthor_sched.c
 new file mode 100644
-index 0000000000000..d86735995137e
+index 0000000000000000000000000000000000000000..17ce557f3f847a3d37f77f2bf767b1ac8dfebb97
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_sched.c
-@@ -0,0 +1,3496 @@
+@@ -0,0 +1,3827 @@
 +// SPDX-License-Identifier: GPL-2.0 or MIT
 +/* Copyright 2023 Collabora ltd. */
 +
@@ -14092,6 +14328,9 @@ index 0000000000000..d86735995137e
 +
 +#define MIN_CSGS				3
 +#define MAX_CSG_PRIO				0xf
++
++#define NUM_INSTRS_PER_CACHE_LINE		(64 / sizeof(u64))
++#define MAX_INSTRS_PER_JOB			24
 +
 +struct panthor_group;
 +
@@ -14459,6 +14698,16 @@ index 0000000000000..d86735995137e
 +		atomic64_t seqno;
 +
 +		/**
++		 * @last_fence: Fence of the last submitted job.
++		 *
++		 * We return this fence when we get an empty command stream.
++		 * This way, we are guaranteed that all earlier jobs have completed
++		 * when drm_sched_job::s_fence::finished without having to feed
++		 * the CS ring buffer with a dummy job that only signals the fence.
++		 */
++		struct dma_fence *last_fence;
++
++		/**
 +		 * @in_flight_jobs: List containing all in-flight jobs.
 +		 *
 +		 * Used to keep track and signal panthor_job::done_fence when the
@@ -14466,6 +14715,18 @@ index 0000000000000..d86735995137e
 +		 */
 +		struct list_head in_flight_jobs;
 +	} fence_ctx;
++
++	/** @profiling: Job profiling data slots and access information. */
++	struct {
++		/** @slots: Kernel BO holding the slots. */
++		struct panthor_kernel_bo *slots;
++
++		/** @slot_count: Number of jobs ringbuffer can hold at once. */
++		u32 slot_count;
++
++		/** @seqno: Index of the next available profiling information slot. */
++		u32 seqno;
++	} profiling;
 +};
 +
 +/**
@@ -14490,6 +14751,18 @@ index 0000000000000..d86735995137e
 +	 * Can no longer be scheduled. The only allowed action is a destruction.
 +	 */
 +	PANTHOR_CS_GROUP_TERMINATED,
++
++	/**
++	 * @PANTHOR_CS_GROUP_UNKNOWN_STATE: Group is an unknown state.
++	 *
++	 * The FW returned an inconsistent state. The group is flagged unusable
++	 * and can no longer be scheduled. The only allowed action is a
++	 * destruction.
++	 *
++	 * When that happens, we also schedule a FW reset, to start from a fresh
++	 * state.
++	 */
++	PANTHOR_CS_GROUP_UNKNOWN_STATE,
 +};
 +
 +/**
@@ -14517,7 +14790,7 @@ index 0000000000000..d86735995137e
 +	/** @max_compute_cores: Maximum number of shader cores used for compute jobs. */
 +	u8 max_compute_cores;
 +
-+	/** @max_compute_cores: Maximum number of shader cores used for fragment jobs. */
++	/** @max_fragment_cores: Maximum number of shader cores used for fragment jobs. */
 +	u8 max_fragment_cores;
 +
 +	/** @max_tiler_cores: Maximum number of tiler cores used for tiler jobs. */
@@ -14567,10 +14840,11 @@ index 0000000000000..d86735995137e
 +	 * @timedout: True when a timeout occurred on any of the queues owned by
 +	 * this group.
 +	 *
-+	 * Timeouts can be reported by drm_sched or by the FW. In any case, any
-+	 * timeout situation is unrecoverable, and the group becomes useless.
-+	 * We simply wait for all references to be dropped so we can release the
-+	 * group object.
++	 * Timeouts can be reported by drm_sched or by the FW. If a reset is required,
++	 * and the group can't be suspended, this also leads to a timeout. In any case,
++	 * any timeout situation is unrecoverable, and the group becomes useless. We
++	 * simply wait for all references to be dropped so we can release the group
++	 * object.
 +	 */
 +	bool timedout;
 +
@@ -14637,6 +14911,18 @@ index 0000000000000..d86735995137e
 +	 * panthor_group::groups::waiting list.
 +	 */
 +	struct list_head wait_node;
++};
++
++struct panthor_job_profiling_data {
++	struct {
++		u64 before;
++		u64 after;
++	} cycles;
++
++	struct {
++		u64 before;
++		u64 after;
++	} time;
 +};
 +
 +/**
@@ -14752,6 +15038,15 @@ index 0000000000000..d86735995137e
 +
 +	/** @done_fence: Fence signaled when the job is finished or cancelled. */
 +	struct dma_fence *done_fence;
++
++	/** @profiling: Job profiling information. */
++	struct {
++		/** @mask: Current device job profiling enablement bitmask. */
++		u32 mask;
++
++		/** @slot: Job index in the profiling slots BO. */
++		u32 slot;
++	} profiling;
 +};
 +
 +static void
@@ -14811,8 +15106,12 @@ index 0000000000000..d86735995137e
 +
 +	panthor_queue_put_syncwait_obj(queue);
 +
-+	panthor_kernel_bo_destroy(group->vm, queue->ringbuf);
-+	panthor_kernel_bo_destroy(panthor_fw_vm(group->ptdev), queue->iface.mem);
++	panthor_kernel_bo_destroy(queue->ringbuf);
++	panthor_kernel_bo_destroy(queue->iface.mem);
++	panthor_kernel_bo_destroy(queue->profiling.slots);
++
++	/* Release the last_fence we were holding, if any. */
++	dma_fence_put(queue->fence_ctx.last_fence);
 +
 +	kfree(queue);
 +}
@@ -14822,15 +15121,14 @@ index 0000000000000..d86735995137e
 +	struct panthor_group *group = container_of(work,
 +						   struct panthor_group,
 +						   release_work);
-+	struct panthor_device *ptdev = group->ptdev;
 +	u32 i;
 +
 +	for (i = 0; i < group->queue_count; i++)
 +		group_free_queue(group, group->queues[i]);
 +
-+	panthor_kernel_bo_destroy(panthor_fw_vm(ptdev), group->suspend_buf);
-+	panthor_kernel_bo_destroy(panthor_fw_vm(ptdev), group->protm_suspend_buf);
-+	panthor_kernel_bo_destroy(group->vm, group->syncobjs);
++	panthor_kernel_bo_destroy(group->suspend_buf);
++	panthor_kernel_bo_destroy(group->protm_suspend_buf);
++	panthor_kernel_bo_destroy(group->syncobjs);
 +
 +	panthor_vm_put(group->vm);
 +	kfree(group);
@@ -14992,7 +15290,7 @@ index 0000000000000..d86735995137e
 +}
 +
 +/**
-+ * @cs_slot_reset_locked() - Reset a queue slot
++ * cs_slot_reset_locked() - Reset a queue slot
 + * @ptdev: Device.
 + * @csg_id: Group slot.
 + * @cs_id: Queue slot.
@@ -15078,7 +15376,13 @@ index 0000000000000..d86735995137e
 +			list_move_tail(&group->wait_node,
 +				       &group->ptdev->scheduler->groups.waiting);
 +		}
-+		group->blocked_queues |= BIT(cs_id);
++
++		/* The queue is only blocked if there's no deferred operation
++		 * pending, which can be checked through the scoreboard status.
++		 */
++		if (!cs_iface->output->status_scoreboards)
++			group->blocked_queues |= BIT(cs_id);
++
 +		queue->syncwait.gpu_va = cs_iface->output->status_wait_sync_ptr;
 +		queue->syncwait.ref = cs_iface->output->status_wait_sync_value;
 +		status_wait_cond = cs_iface->output->status_wait & CS_STATUS_WAIT_SYNC_COND_MASK;
@@ -15126,6 +15430,7 @@ index 0000000000000..d86735995137e
 +	struct panthor_fw_csg_iface *csg_iface;
 +	struct panthor_group *group;
 +	enum panthor_group_state new_state, old_state;
++	u32 csg_state;
 +
 +	lockdep_assert_held(&ptdev->scheduler->lock);
 +
@@ -15136,7 +15441,8 @@ index 0000000000000..d86735995137e
 +		return;
 +
 +	old_state = group->state;
-+	switch (csg_iface->output->ack & CSG_STATE_MASK) {
++	csg_state = csg_iface->output->ack & CSG_STATE_MASK;
++	switch (csg_state) {
 +	case CSG_STATE_START:
 +	case CSG_STATE_RESUME:
 +		new_state = PANTHOR_CS_GROUP_ACTIVE;
@@ -15147,10 +15453,27 @@ index 0000000000000..d86735995137e
 +	case CSG_STATE_SUSPEND:
 +		new_state = PANTHOR_CS_GROUP_SUSPENDED;
 +		break;
++	default:
++		/* The unknown state might be caused by a FW state corruption,
++		 * which means the group metadata can't be trusted anymore, and
++		 * the SUSPEND operation might propagate the corruption to the
++		 * suspend buffers. Flag the group state as unknown to make
++		 * sure it's unusable after that point.
++		 */
++		drm_err(&ptdev->base, "Invalid state on CSG %d (state=%d)",
++			csg_id, csg_state);
++		new_state = PANTHOR_CS_GROUP_UNKNOWN_STATE;
++		break;
 +	}
 +
 +	if (old_state == new_state)
 +		return;
++
++	/* The unknown state might be caused by a FW issue, reset the FW to
++	 * take a fresh start.
++	 */
++	if (new_state == PANTHOR_CS_GROUP_UNKNOWN_STATE)
++		panthor_device_schedule_reset(ptdev);
 +
 +	if (new_state == PANTHOR_CS_GROUP_SUSPENDED)
 +		csg_slot_sync_queues_state_locked(ptdev, csg_id);
@@ -15249,7 +15572,16 @@ index 0000000000000..d86735995137e
 +	if (group)
 +		group->fatal_queues |= BIT(cs_id);
 +
-+	sched_queue_delayed_work(sched, tick, 0);
++	if (CS_EXCEPTION_TYPE(fatal) == DRM_PANTHOR_EXCEPTION_CS_UNRECOVERABLE) {
++		/* If this exception is unrecoverable, queue a reset, and make
++		 * sure we stop scheduling groups until the reset has happened.
++		 */
++		panthor_device_schedule_reset(ptdev);
++		cancel_delayed_work(&sched->tick_work);
++	} else {
++		sched_queue_delayed_work(sched, tick, 0);
++	}
++
 +	drm_warn(&ptdev->base,
 +		 "CSG slot %d CS slot: %d\n"
 +		 "CS_FATAL.EXCEPTION_TYPE: 0x%x (%s)\n"
@@ -15342,7 +15674,7 @@ index 0000000000000..d86735995137e
 +	if (unlikely(csg_id < 0))
 +		return 0;
 +
-+	if (!heaps || frag_end > vt_end || vt_end >= vt_start) {
++	if (IS_ERR(heaps) || frag_end > vt_end || vt_end >= vt_start) {
 +		ret = -EINVAL;
 +	} else {
 +		/* We do the allocation without holding the scheduler lock to avoid
@@ -15353,7 +15685,12 @@ index 0000000000000..d86735995137e
 +					pending_frag_count, &new_chunk_va);
 +	}
 +
-+	if (ret && ret != -EBUSY) {
++	/* If the heap context doesn't have memory for us, we want to let the
++	 * FW try to reclaim memory by waiting for fragment jobs to land or by
++	 * executing the tiler OOM exception handler, which is supposed to
++	 * implement incremental rendering.
++	 */
++	if (ret && ret != -ENOMEM) {
 +		drm_warn(&ptdev->base, "Failed to extend the tiler heap\n");
 +		group->fatal_queues |= BIT(cs_id);
 +		sched_queue_delayed_work(sched, tick, 0);
@@ -15590,7 +15927,7 @@ index 0000000000000..d86735995137e
 +}
 +
 +/**
-+ * panthor_sched_process_global_irq() - Process the scheduling part of a global IRQ
++ * sched_process_global_irq_locked() - Process the scheduling part of a global IRQ
 + * @ptdev: Device.
 + */
 +static void sched_process_global_irq_locked(struct panthor_device *ptdev)
@@ -15659,8 +15996,6 @@ index 0000000000000..d86735995137e
 +	.get_timeline_name = queue_fence_get_timeline_name,
 +};
 +
-+/**
-+ */
 +struct panthor_csg_slots_upd_ctx {
 +	u32 update_mask;
 +	u32 timedout_mask;
@@ -15784,6 +16119,7 @@ index 0000000000000..d86735995137e
 +group_can_run(struct panthor_group *group)
 +{
 +	return group->state != PANTHOR_CS_GROUP_TERMINATED &&
++	       group->state != PANTHOR_CS_GROUP_UNKNOWN_STATE &&
 +	       !group->destroyed && group->fatal_queues == 0 &&
 +	       !group->timedout;
 +}
@@ -15925,8 +16261,6 @@ index 0000000000000..d86735995137e
 +	}
 +}
 +
-+#define NUM_INSTRS_PER_SLOT		16
-+
 +static void
 +group_term_post_processing(struct panthor_group *group)
 +{
@@ -15989,6 +16323,7 @@ index 0000000000000..d86735995137e
 +tick_ctx_cleanup(struct panthor_scheduler *sched,
 +		 struct panthor_sched_tick_ctx *ctx)
 +{
++	struct panthor_device *ptdev = sched->ptdev;
 +	struct panthor_group *group, *tmp;
 +	u32 i;
 +
@@ -15997,7 +16332,7 @@ index 0000000000000..d86735995137e
 +			/* If everything went fine, we should only have groups
 +			 * to be terminated in the old_groups lists.
 +			 */
-+			drm_WARN_ON(&group->ptdev->base, !ctx->csg_upd_failed_mask &&
++			drm_WARN_ON(&ptdev->base, !ctx->csg_upd_failed_mask &&
 +				    group_can_run(group));
 +
 +			if (!group_can_run(group)) {
@@ -16020,7 +16355,7 @@ index 0000000000000..d86735995137e
 +		/* If everything went fine, the groups to schedule lists should
 +		 * be empty.
 +		 */
-+		drm_WARN_ON(&group->ptdev->base,
++		drm_WARN_ON(&ptdev->base,
 +			    !ctx->csg_upd_failed_mask && !list_empty(&ctx->groups[i]));
 +
 +		list_for_each_entry_safe(group, tmp, &ctx->groups[i], run_node) {
@@ -16044,7 +16379,7 @@ index 0000000000000..d86735995137e
 +	struct panthor_device *ptdev = sched->ptdev;
 +	struct panthor_csg_slot *csg_slot;
 +	int prio, new_csg_prio = MAX_CSG_PRIO, i;
-+	u32 csg_mod_mask = 0, free_csg_slots = 0;
++	u32 free_csg_slots = 0;
 +	struct panthor_csg_slots_upd_ctx upd_ctx;
 +	int ret;
 +
@@ -16138,7 +16473,6 @@ index 0000000000000..d86735995137e
 +
 +			csg_iface = panthor_fw_get_csg_iface(ptdev, csg_id);
 +			csg_slot = &sched->csg_slots[csg_id];
-+			csg_mod_mask |= BIT(csg_id);
 +			group_bind_locked(group, csg_id);
 +			csg_slot_prog_locked(ptdev, csg_id, new_csg_prio--);
 +			csgs_upd_ctx_queue_reqs(ptdev, &upd_ctx, csg_id,
@@ -16550,8 +16884,8 @@ index 0000000000000..d86735995137e
 +{
 +	struct panthor_scheduler *sched = ptdev->scheduler;
 +	struct panthor_csg_slots_upd_ctx upd_ctx;
-+	u64 suspended_slots, faulty_slots;
 +	struct panthor_group *group;
++	u32 suspended_slots;
 +	u32 i;
 +
 +	mutex_lock(&sched->lock);
@@ -16561,7 +16895,8 @@ index 0000000000000..d86735995137e
 +
 +		if (csg_slot->group) {
 +			csgs_upd_ctx_queue_reqs(ptdev, &upd_ctx, i,
-+						CSG_STATE_SUSPEND,
++						group_can_run(csg_slot->group) ?
++						CSG_STATE_SUSPEND : CSG_STATE_TERMINATE,
 +						CSG_STATE_MASK);
 +		}
 +	}
@@ -16570,15 +16905,20 @@ index 0000000000000..d86735995137e
 +
 +	csgs_upd_ctx_apply_locked(ptdev, &upd_ctx);
 +	suspended_slots &= ~upd_ctx.timedout_mask;
-+	faulty_slots = upd_ctx.timedout_mask;
 +
-+	if (faulty_slots) {
-+		u32 slot_mask = faulty_slots;
++	if (upd_ctx.timedout_mask) {
++		u32 slot_mask = upd_ctx.timedout_mask;
 +
 +		drm_err(&ptdev->base, "CSG suspend failed, escalating to termination");
 +		csgs_upd_ctx_init(&upd_ctx);
 +		while (slot_mask) {
 +			u32 csg_id = ffs(slot_mask) - 1;
++			struct panthor_csg_slot *csg_slot = &sched->csg_slots[csg_id];
++
++			/* We consider group suspension failures as fatal and flag the
++			 * group as unusable by setting timedout=true.
++			 */
++			csg_slot->group->timedout = true;
 +
 +			csgs_upd_ctx_queue_reqs(ptdev, &upd_ctx, csg_id,
 +						CSG_STATE_TERMINATE,
@@ -16624,9 +16964,6 @@ index 0000000000000..d86735995137e
 +
 +			slot_mask &= ~BIT(csg_id);
 +		}
-+
-+		if (flush_caches_failed)
-+			faulty_slots |= suspended_slots;
 +	}
 +
 +	for (i = 0; i < sched->csg_slot_count; i++) {
@@ -16695,15 +17032,22 @@ index 0000000000000..d86735995137e
 +	mutex_unlock(&sched->reset.lock);
 +}
 +
-+void panthor_sched_post_reset(struct panthor_device *ptdev)
++void panthor_sched_post_reset(struct panthor_device *ptdev, bool reset_failed)
 +{
 +	struct panthor_scheduler *sched = ptdev->scheduler;
 +	struct panthor_group *group, *group_tmp;
 +
 +	mutex_lock(&sched->reset.lock);
 +
-+	list_for_each_entry_safe(group, group_tmp, &sched->reset.stopped_groups, run_node)
++	list_for_each_entry_safe(group, group_tmp, &sched->reset.stopped_groups, run_node) {
++		/* Consider all previously running group as terminated if the
++		 * reset failed.
++		 */
++		if (reset_failed)
++			group->state = PANTHOR_CS_GROUP_TERMINATED;
++
 +		panthor_group_start(group);
++	}
 +
 +	/* We're done resetting the GPU, clear the reset.in_progress bit so we can
 +	 * kick the scheduler.
@@ -16711,9 +17055,11 @@ index 0000000000000..d86735995137e
 +	atomic_set(&sched->reset.in_progress, false);
 +	mutex_unlock(&sched->reset.lock);
 +
-+	sched_queue_delayed_work(sched, tick, 0);
-+
-+	sched_queue_work(sched, sync_upd);
++	/* No need to queue a tick and update syncs if the reset failed. */
++	if (!reset_failed) {
++		sched_queue_delayed_work(sched, tick, 0);
++		sched_queue_work(sched, sync_upd);
++	}
 +}
 +
 +static void group_sync_upd_work(struct work_struct *work)
@@ -16737,9 +17083,6 @@ index 0000000000000..d86735995137e
 +
 +		spin_lock(&queue->fence_ctx.lock);
 +		list_for_each_entry_safe(job, job_tmp, &queue->fence_ctx.in_flight_jobs, node) {
-+			if (!job->call_info.size)
-+				continue;
-+
 +			if (syncobj->seqno < job->done_fence->seqno)
 +				break;
 +
@@ -16758,6 +17101,185 @@ index 0000000000000..d86735995137e
 +	group_put(group);
 +}
 +
++struct panthor_job_ringbuf_instrs {
++	u64 buffer[MAX_INSTRS_PER_JOB];
++	u32 count;
++};
++
++struct panthor_job_instr {
++	u32 profile_mask;
++	u64 instr;
++};
++
++#define JOB_INSTR(__prof, __instr) \
++	{ \
++		.profile_mask = __prof, \
++		.instr = __instr, \
++	}
++
++static void
++copy_instrs_to_ringbuf(struct panthor_queue *queue,
++		       struct panthor_job *job,
++		       struct panthor_job_ringbuf_instrs *instrs)
++{
++	u64 ringbuf_size = panthor_kernel_bo_size(queue->ringbuf);
++	u64 start = job->ringbuf.start & (ringbuf_size - 1);
++	u64 size, written;
++
++	/*
++	 * We need to write a whole slot, including any trailing zeroes
++	 * that may come at the end of it. Also, because instrs.buffer has
++	 * been zero-initialised, there's no need to pad it with 0's
++	 */
++	instrs->count = ALIGN(instrs->count, NUM_INSTRS_PER_CACHE_LINE);
++	size = instrs->count * sizeof(u64);
++	WARN_ON(size > ringbuf_size);
++	written = min(ringbuf_size - start, size);
++
++	memcpy(queue->ringbuf->kmap + start, instrs->buffer, written);
++
++	if (written < size)
++		memcpy(queue->ringbuf->kmap,
++		       &instrs->buffer[written / sizeof(u64)],
++		       size - written);
++}
++
++struct panthor_job_cs_params {
++	u32 profile_mask;
++	u64 addr_reg; u64 val_reg;
++	u64 cycle_reg; u64 time_reg;
++	u64 sync_addr; u64 times_addr;
++	u64 cs_start; u64 cs_size;
++	u32 last_flush; u32 waitall_mask;
++};
++
++static void
++get_job_cs_params(struct panthor_job *job, struct panthor_job_cs_params *params)
++{
++	struct panthor_group *group = job->group;
++	struct panthor_queue *queue = group->queues[job->queue_idx];
++	struct panthor_device *ptdev = group->ptdev;
++	struct panthor_scheduler *sched = ptdev->scheduler;
++
++	params->addr_reg = ptdev->csif_info.cs_reg_count -
++			   ptdev->csif_info.unpreserved_cs_reg_count;
++	params->val_reg = params->addr_reg + 2;
++	params->cycle_reg = params->addr_reg;
++	params->time_reg = params->val_reg;
++
++	params->sync_addr = panthor_kernel_bo_gpuva(group->syncobjs) +
++			    job->queue_idx * sizeof(struct panthor_syncobj_64b);
++	params->times_addr = panthor_kernel_bo_gpuva(queue->profiling.slots) +
++			     (job->profiling.slot * sizeof(struct panthor_job_profiling_data));
++	params->waitall_mask = GENMASK(sched->sb_slot_count - 1, 0);
++
++	params->cs_start = job->call_info.start;
++	params->cs_size = job->call_info.size;
++	params->last_flush = job->call_info.latest_flush;
++
++	params->profile_mask = job->profiling.mask;
++}
++
++#define JOB_INSTR_ALWAYS(instr) \
++	JOB_INSTR(PANTHOR_DEVICE_PROFILING_DISABLED, (instr))
++#define JOB_INSTR_TIMESTAMP(instr) \
++	JOB_INSTR(PANTHOR_DEVICE_PROFILING_TIMESTAMP, (instr))
++#define JOB_INSTR_CYCLES(instr) \
++	JOB_INSTR(PANTHOR_DEVICE_PROFILING_CYCLES, (instr))
++
++static void
++prepare_job_instrs(const struct panthor_job_cs_params *params,
++		   struct panthor_job_ringbuf_instrs *instrs)
++{
++	const struct panthor_job_instr instr_seq[] = {
++		/* MOV32 rX+2, cs.latest_flush */
++		JOB_INSTR_ALWAYS((2ull << 56) | (params->val_reg << 48) | params->last_flush),
++		/* FLUSH_CACHE2.clean_inv_all.no_wait.signal(0) rX+2 */
++		JOB_INSTR_ALWAYS((36ull << 56) | (0ull << 48) | (params->val_reg << 40) |
++				 (0 << 16) | 0x233),
++		/* MOV48 rX:rX+1, cycles_offset */
++		JOB_INSTR_CYCLES((1ull << 56) | (params->cycle_reg << 48) |
++				 (params->times_addr +
++				  offsetof(struct panthor_job_profiling_data, cycles.before))),
++		/* STORE_STATE cycles */
++		JOB_INSTR_CYCLES((40ull << 56) | (params->cycle_reg << 40) | (1ll << 32)),
++		/* MOV48 rX:rX+1, time_offset */
++		JOB_INSTR_TIMESTAMP((1ull << 56) | (params->time_reg << 48) |
++				    (params->times_addr +
++				     offsetof(struct panthor_job_profiling_data, time.before))),
++		/* STORE_STATE timer */
++		JOB_INSTR_TIMESTAMP((40ull << 56) | (params->time_reg << 40) | (0ll << 32)),
++		/* MOV48 rX:rX+1, cs.start */
++		JOB_INSTR_ALWAYS((1ull << 56) | (params->addr_reg << 48) | params->cs_start),
++		/* MOV32 rX+2, cs.size */
++		JOB_INSTR_ALWAYS((2ull << 56) | (params->val_reg << 48) | params->cs_size),
++		/* WAIT(0) => waits for FLUSH_CACHE2 instruction */
++		JOB_INSTR_ALWAYS((3ull << 56) | (1 << 16)),
++		/* CALL rX:rX+1, rX+2 */
++		JOB_INSTR_ALWAYS((32ull << 56) | (params->addr_reg << 40) |
++				 (params->val_reg << 32)),
++		/* MOV48 rX:rX+1, cycles_offset */
++		JOB_INSTR_CYCLES((1ull << 56) | (params->cycle_reg << 48) |
++				 (params->times_addr +
++				  offsetof(struct panthor_job_profiling_data, cycles.after))),
++		/* STORE_STATE cycles */
++		JOB_INSTR_CYCLES((40ull << 56) | (params->cycle_reg << 40) | (1ll << 32)),
++		/* MOV48 rX:rX+1, time_offset */
++		JOB_INSTR_TIMESTAMP((1ull << 56) | (params->time_reg << 48) |
++			  (params->times_addr +
++			   offsetof(struct panthor_job_profiling_data, time.after))),
++		/* STORE_STATE timer */
++		JOB_INSTR_TIMESTAMP((40ull << 56) | (params->time_reg << 40) | (0ll << 32)),
++		/* MOV48 rX:rX+1, sync_addr */
++		JOB_INSTR_ALWAYS((1ull << 56) | (params->addr_reg << 48) | params->sync_addr),
++		/* MOV48 rX+2, #1 */
++		JOB_INSTR_ALWAYS((1ull << 56) | (params->val_reg << 48) | 1),
++		/* WAIT(all) */
++		JOB_INSTR_ALWAYS((3ull << 56) | (params->waitall_mask << 16)),
++		/* SYNC_ADD64.system_scope.propage_err.nowait rX:rX+1, rX+2*/
++		JOB_INSTR_ALWAYS((51ull << 56) | (0ull << 48) | (params->addr_reg << 40) |
++				 (params->val_reg << 32) | (0 << 16) | 1),
++		/* ERROR_BARRIER, so we can recover from faults at job boundaries. */
++		JOB_INSTR_ALWAYS((47ull << 56)),
++	};
++	u32 i;
++	u32 pad;
++
++	/* static_assert 必须在所有变量声明后、任何代码之前 */
++	static_assert(sizeof(instrs->buffer) % 64 == 0,
++			  "panthor_job_ringbuf_instrs::buffer is not aligned on a cacheline");
++	static_assert(ALIGN(ARRAY_SIZE(instr_seq), NUM_INSTRS_PER_CACHE_LINE) ==
++			  ARRAY_SIZE(instrs->buffer),
++			  "instr_seq vs panthor_job_ringbuf_instrs::buffer size mismatch");
++
++	instrs->count = 0;
++
++	for (i = 0; i < ARRAY_SIZE(instr_seq); i++) {
++		/* If the profile mask of this instruction is not enabled, skip it. */
++		if (instr_seq[i].profile_mask &&
++		    !(instr_seq[i].profile_mask & params->profile_mask))
++			continue;
++
++		instrs->buffer[instrs->count++] = instr_seq[i].instr;
++	}
++
++	pad = ALIGN(instrs->count, NUM_INSTRS_PER_CACHE_LINE);
++	memset(&instrs->buffer[instrs->count], 0,
++	       (pad - instrs->count) * sizeof(instrs->buffer[0]));
++	instrs->count = pad;
++}
++
++static u32 calc_job_credits(u32 profile_mask)
++{
++	struct panthor_job_ringbuf_instrs instrs;
++	struct panthor_job_cs_params params = {
++		.profile_mask = profile_mask,
++	};
++
++	prepare_job_instrs(&params, &instrs);
++	return instrs.count;
++}
++
 +static struct dma_fence *
 +queue_run_job(struct drm_sched_job *sched_job)
 +{
@@ -16766,63 +17288,19 @@ index 0000000000000..d86735995137e
 +	struct panthor_queue *queue = group->queues[job->queue_idx];
 +	struct panthor_device *ptdev = group->ptdev;
 +	struct panthor_scheduler *sched = ptdev->scheduler;
-+	u32 ringbuf_size = panthor_kernel_bo_size(queue->ringbuf);
-+	u32 ringbuf_insert = queue->iface.input->insert & (ringbuf_size - 1);
-+	u64 addr_reg = ptdev->csif_info.cs_reg_count -
-+		       ptdev->csif_info.unpreserved_cs_reg_count;
-+	u64 val_reg = addr_reg + 2;
-+	u64 sync_addr = panthor_kernel_bo_gpuva(group->syncobjs) +
-+			job->queue_idx * sizeof(struct panthor_syncobj_64b);
-+	u32 waitall_mask = GENMASK(sched->sb_slot_count - 1, 0);
++	struct panthor_job_ringbuf_instrs instrs;
++	struct panthor_job_cs_params cs_params;
 +	struct dma_fence *done_fence;
 +	int ret;
 +
-+	u64 call_instrs[NUM_INSTRS_PER_SLOT] = {
-+		/* MOV32 rX+2, cs.latest_flush */
-+		(2ull << 56) | (val_reg << 48) | job->call_info.latest_flush,
-+
-+		/* FLUSH_CACHE2.clean_inv_all.no_wait.signal(0) rX+2 */
-+		(36ull << 56) | (0ull << 48) | (val_reg << 40) | (0 << 16) | 0x233,
-+
-+		/* MOV48 rX:rX+1, cs.start */
-+		(1ull << 56) | (addr_reg << 48) | job->call_info.start,
-+
-+		/* MOV32 rX+2, cs.size */
-+		(2ull << 56) | (val_reg << 48) | job->call_info.size,
-+
-+		/* WAIT(0) => waits for FLUSH_CACHE2 instruction */
-+		(3ull << 56) | (1 << 16),
-+
-+		/* CALL rX:rX+1, rX+2 */
-+		(32ull << 56) | (addr_reg << 40) | (val_reg << 32),
-+
-+		/* MOV48 rX:rX+1, sync_addr */
-+		(1ull << 56) | (addr_reg << 48) | sync_addr,
-+
-+		/* MOV48 rX+2, #1 */
-+		(1ull << 56) | (val_reg << 48) | 1,
-+
-+		/* WAIT(all) */
-+		(3ull << 56) | (waitall_mask << 16),
-+
-+		/* SYNC_ADD64.system_scope.propage_err.nowait rX:rX+1, rX+2*/
-+		(51ull << 56) | (0ull << 48) | (addr_reg << 40) | (val_reg << 32) | (0 << 16) | 1,
-+
-+		/* ERROR_BARRIER, so we can recover from faults at job
-+		 * boundaries.
-+		 */
-+		(47ull << 56),
-+	};
-+
-+	/* Need to be cacheline aligned to please the prefetcher. */
-+	static_assert(sizeof(call_instrs) % 64 == 0,
-+		      "call_instrs is not aligned on a cacheline");
-+
-+	/* Stream size is zero, nothing to do => return a NULL fence and let
-+	 * drm_sched signal the parent.
++	/* Stream size is zero, nothing to do except making sure all previously
++	 * submitted jobs are done before we signal the
++	 * drm_sched_job::s_fence::finished fence.
 +	 */
-+	if (!job->call_info.size)
-+		return NULL;
++	if (!job->call_info.size) {
++		job->done_fence = dma_fence_get(queue->fence_ctx.last_fence);
++		return dma_fence_get(job->done_fence);
++	}
 +
 +	ret = pm_runtime_resume_and_get(ptdev->base.dev);
 +	if (drm_WARN_ON(&ptdev->base, ret))
@@ -16840,16 +17318,22 @@ index 0000000000000..d86735995137e
 +		       queue->fence_ctx.id,
 +		       atomic64_inc_return(&queue->fence_ctx.seqno));
 +
-+	memcpy(queue->ringbuf->kmap + ringbuf_insert,
-+	       call_instrs, sizeof(call_instrs));
++	job->profiling.slot = queue->profiling.seqno++;
++	if (queue->profiling.seqno == queue->profiling.slot_count)
++		queue->profiling.seqno = 0;
++
++	job->ringbuf.start = queue->iface.input->insert;
++
++	get_job_cs_params(job, &cs_params);
++	prepare_job_instrs(&cs_params, &instrs);
++	copy_instrs_to_ringbuf(queue, job, &instrs);
++
++	job->ringbuf.end = job->ringbuf.start + (instrs.count * sizeof(u64));
 +
 +	panthor_job_get(&job->base);
 +	spin_lock(&queue->fence_ctx.lock);
 +	list_add_tail(&job->node, &queue->fence_ctx.in_flight_jobs);
 +	spin_unlock(&queue->fence_ctx.lock);
-+
-+	job->ringbuf.start = queue->iface.input->insert;
-+	job->ringbuf.end = job->ringbuf.start + sizeof(call_instrs);
 +
 +	/* Make sure the ring buffer is updated before the INSERT
 +	 * register.
@@ -16881,6 +17365,10 @@ index 0000000000000..d86735995137e
 +		}
 +		panthor_devfreq_record_busy(sched->ptdev);
 +	}
++
++	/* Update the last fence. */
++	dma_fence_put(queue->fence_ctx.last_fence);
++	queue->fence_ctx.last_fence = dma_fence_get(job->done_fence);
 +
 +	done_fence = dma_fence_get(job->done_fence);
 +
@@ -16937,6 +17425,34 @@ index 0000000000000..d86735995137e
 +	.free_job = queue_free_job,
 +};
 +
++static u32 calc_profiling_ringbuf_num_slots(struct panthor_device *ptdev,
++					    u32 cs_ringbuf_size)
++{
++	u32 min_profiled_job_instrs = U32_MAX;
++	u32 last_flag = fls(PANTHOR_DEVICE_PROFILING_ALL);
++	u32 i;
++
++	/*
++	 * We want to calculate the minimum size of a profiled job's CS,
++	 * because since they need additional instructions for the sampling
++	 * of performance metrics, they might take up further slots in
++	 * the queue's ringbuffer. This means we might not need as many job
++	 * slots for keeping track of their profiling information. What we
++	 * need is the maximum number of slots we should allocate to this end,
++	 * which matches the maximum number of profiled jobs we can place
++	 * simultaneously in the queue's ring buffer.
++	 * That has to be calculated separately for every single job profiling
++	 * flag, but not in the case job profiling is disabled, since unprofiled
++	 * jobs don't need to keep track of this at all.
++	 */
++	for (i = 0; i < last_flag; i++) {
++		min_profiled_job_instrs =
++			min(min_profiled_job_instrs, calc_job_credits(BIT(i)));
++	}
++
++	return DIV_ROUND_UP(cs_ringbuf_size, min_profiled_job_instrs * sizeof(u64));
++}
++
 +static struct panthor_queue *
 +group_create_queue(struct panthor_group *group,
 +		   const struct drm_panthor_queue_create *args)
@@ -16990,6 +17506,32 @@ index 0000000000000..d86735995137e
 +		goto err_free_queue;
 +	}
 +
++	queue->profiling.slot_count =
++		calc_profiling_ringbuf_num_slots(group->ptdev, args->ringbuf_size);
++
++	queue->profiling.slots =
++		panthor_kernel_bo_create(group->ptdev, group->vm,
++					 queue->profiling.slot_count *
++					 sizeof(struct panthor_job_profiling_data),
++					 DRM_PANTHOR_BO_NO_MMAP,
++					 DRM_PANTHOR_VM_BIND_OP_MAP_NOEXEC |
++					 DRM_PANTHOR_VM_BIND_OP_MAP_UNCACHED,
++					 PANTHOR_VM_KERNEL_AUTO_VA);
++
++	if (IS_ERR(queue->profiling.slots)) {
++		ret = PTR_ERR(queue->profiling.slots);
++		goto err_free_queue;
++	}
++
++	ret = panthor_kernel_bo_vmap(queue->profiling.slots);
++	if (ret)
++		goto err_free_queue;
++
++	/*
++	 * Credit limit argument tells us the total number of instructions
++	 * across all CS slots in the ringbuffer, with some jobs requiring
++	 * twice as many as others, depending on their profiling status.
++	 */
 +	ret = drm_sched_init(&queue->scheduler, &panthor_queue_sched_ops,
 +			     2, 1,
 +			     msecs_to_jiffies(JOB_TIMEOUT_MS),
@@ -17024,7 +17566,7 @@ index 0000000000000..d86735995137e
 +	if (group_args->pad)
 +		return -EINVAL;
 +
-+	if (group_args->priority > PANTHOR_CSG_PRIORITY_HIGH)
++	if (group_args->priority >= PANTHOR_CSG_PRIORITY_COUNT)
 +		return -EINVAL;
 +
 +	if ((group_args->compute_core_mask & ~ptdev->gpu_info.shader_present) ||
@@ -17175,6 +17717,18 @@ index 0000000000000..d86735995137e
 +	return 0;
 +}
 +
++static struct panthor_group *group_from_handle(struct panthor_group_pool *pool,
++					       u32 group_handle)
++{
++	struct panthor_group *group;
++
++	xa_lock(&pool->xa);
++	group = group_get(xa_load(&pool->xa, group_handle));
++	xa_unlock(&pool->xa);
++
++	return group;
++}
++
 +int panthor_group_get_state(struct panthor_file *pfile,
 +			    struct drm_panthor_group_get_state *get_state)
 +{
@@ -17186,7 +17740,7 @@ index 0000000000000..d86735995137e
 +	if (get_state->pad)
 +		return -EINVAL;
 +
-+	group = group_get(xa_load(&gpool->xa, get_state->group_handle));
++	group = group_from_handle(gpool, get_state->group_handle);
 +	if (!group)
 +		return -EINVAL;
 +
@@ -17287,6 +17841,7 @@ index 0000000000000..d86735995137e
 +{
 +	struct panthor_group_pool *gpool = pfile->groups;
 +	struct panthor_job *job;
++	u32 credits;
 +	int ret;
 +
 +	if (qsubmit->pad)
@@ -17317,8 +17872,13 @@ index 0000000000000..d86735995137e
 +	job->call_info.latest_flush = qsubmit->latest_flush;
 +	INIT_LIST_HEAD(&job->node);
 +
-+	job->group = group_get(xa_load(&gpool->xa, group_handle));
++	job->group = group_from_handle(gpool, group_handle);
 +	if (!job->group) {
++		ret = -EINVAL;
++		goto err_put_job;
++	}
++
++	if (!group_can_run(job->group)) {
 +		ret = -EINVAL;
 +		goto err_put_job;
 +	}
@@ -17329,15 +17889,27 @@ index 0000000000000..d86735995137e
 +		goto err_put_job;
 +	}
 +
-+	job->done_fence = kzalloc(sizeof(*job->done_fence), GFP_KERNEL);
-+	if (!job->done_fence) {
-+		ret = -ENOMEM;
++	/* Empty command streams don't need a fence, they'll pick the one from
++	 * the previously submitted job.
++	 */
++	if (job->call_info.size) {
++		job->done_fence = kzalloc(sizeof(*job->done_fence), GFP_KERNEL);
++		if (!job->done_fence) {
++			ret = -ENOMEM;
++			goto err_put_job;
++		}
++	}
++
++	job->profiling.mask = pfile->ptdev->profile_mask;
++	credits = calc_job_credits(job->profiling.mask);
++	if (credits == 0) {
++		ret = -EINVAL;
 +		goto err_put_job;
 +	}
 +
 +	ret = drm_sched_job_init(&job->base,
-+				 &job->group->queues[job->queue_idx]->entity,
-+				 job->group);
++					 &job->group->queues[job->queue_idx]->entity,
++					 job->group);
 +	if (ret)
 +		goto err_put_job;
 +
@@ -17352,13 +17924,8 @@ index 0000000000000..d86735995137e
 +{
 +	struct panthor_job *job = container_of(sched_job, struct panthor_job, base);
 +
-+	/* Still not sure why we want USAGE_WRITE for external objects, since I
-+	 * was assuming this would be handled through explicit syncs being imported
-+	 * to external BOs with DMA_BUF_IOCTL_IMPORT_SYNC_FILE, but other drivers
-+	 * seem to pass DMA_RESV_USAGE_WRITE, so there must be a good reason.
-+	 */
 +	panthor_vm_update_resvs(job->group->vm, exec, &sched_job->s_fence->finished,
-+				DMA_RESV_USAGE_BOOKKEEP, DMA_RESV_USAGE_WRITE);
++				DMA_RESV_USAGE_BOOKKEEP, DMA_RESV_USAGE_BOOKKEEP);
 +}
 +
 +void panthor_sched_unplug(struct panthor_device *ptdev)
@@ -17497,7 +18064,7 @@ index 0000000000000..d86735995137e
 +}
 diff --git a/drivers/gpu/drm/panthor/panthor_sched.h b/drivers/gpu/drm/panthor/panthor_sched.h
 new file mode 100644
-index 0000000000000..66438b1f331f6
+index 0000000000000000000000000000000000000000..3a30d2328b308df6eb5bf6204b07fa2ec33d8539
 --- /dev/null
 +++ b/drivers/gpu/drm/panthor/panthor_sched.h
 @@ -0,0 +1,50 @@
@@ -17543,7 +18110,7 @@ index 0000000000000..66438b1f331f6
 +int panthor_sched_init(struct panthor_device *ptdev);
 +void panthor_sched_unplug(struct panthor_device *ptdev);
 +void panthor_sched_pre_reset(struct panthor_device *ptdev);
-+void panthor_sched_post_reset(struct panthor_device *ptdev);
++void panthor_sched_post_reset(struct panthor_device *ptdev, bool reset_failed);
 +void panthor_sched_suspend(struct panthor_device *ptdev);
 +void panthor_sched_resume(struct panthor_device *ptdev);
 +
@@ -17554,7 +18121,7 @@ index 0000000000000..66438b1f331f6
 diff --git a/drivers/gpu/drm/scheduler/sched_entity.c b/drivers/gpu/drm/scheduler/sched_entity.c
 old mode 100644
 new mode 100755
-index 750d91370c8ab..a4f558c916a14
+index 750d91370c8ab749b5398a82155b7ad1d7a4a7a1..a4f558c916a14090c5f572c82316cb607962228b
 --- a/drivers/gpu/drm/scheduler/sched_entity.c
 +++ b/drivers/gpu/drm/scheduler/sched_entity.c
 @@ -210,6 +210,19 @@ static void drm_sched_entity_kill_jobs_cb(struct dma_fence *f,
@@ -17606,7 +18173,7 @@ index 750d91370c8ab..a4f558c916a14
 diff --git a/drivers/gpu/drm/scheduler/sched_fence.c b/drivers/gpu/drm/scheduler/sched_fence.c
 old mode 100644
 new mode 100755
-index 69de2c76731f4..e104f0c702338
+index 69de2c76731f4879b740d087c121d04c7075ec71..e104f0c702338bfc904239913091f88d545475cf
 --- a/drivers/gpu/drm/scheduler/sched_fence.c
 +++ b/drivers/gpu/drm/scheduler/sched_fence.c
 @@ -175,6 +175,19 @@ struct drm_sched_fence *drm_sched_fence_create(struct drm_sched_entity *entity,
@@ -17632,10 +18199,16 @@ index 69de2c76731f4..e104f0c702338
 diff --git a/drivers/gpu/drm/scheduler/sched_main.c b/drivers/gpu/drm/scheduler/sched_main.c
 old mode 100644
 new mode 100755
-index b6c2757c3d83f..d4e6555cc29e9
+index b6c2757c3d83f51b075a3bbab3fc3394304eaef2..cb9537b9061f47191069c8e0614d9d71942b2652
 --- a/drivers/gpu/drm/scheduler/sched_main.c
 +++ b/drivers/gpu/drm/scheduler/sched_main.c
-@@ -571,6 +571,122 @@ int drm_sched_job_init(struct drm_sched_job *job,
+@@ -566,11 +566,128 @@ int drm_sched_job_init(struct drm_sched_job *job,
+ 	job->id = atomic64_inc_return(&sched->job_id_count);
+ 
+ 	INIT_LIST_HEAD(&job->node);
++	xa_init_flags(&job->dependencies, XA_FLAGS_ALLOC);
+ 
+ 	return 0;
  }
  EXPORT_SYMBOL(drm_sched_job_init);
  
@@ -17758,8 +18331,167 @@ index b6c2757c3d83f..d4e6555cc29e9
  /**
   * drm_sched_job_cleanup - clean up scheduler job resources
   *
+@@ -578,6 +695,13 @@ EXPORT_SYMBOL(drm_sched_job_init);
+  */
+ void drm_sched_job_cleanup(struct drm_sched_job *job)
+ {
++	struct dma_fence *fence;
++	unsigned long index;
++
++	xa_for_each(&job->dependencies, index, fence)
++		dma_fence_put(fence);
++	xa_destroy(&job->dependencies);
++
+ 	dma_fence_put(&job->s_fence->finished);
+ 	job->s_fence = NULL;
+ }
+diff --git a/drivers/iommu/io-pgtable-arm.c b/drivers/iommu/io-pgtable-arm.c
+index e086b1a7603514b34d9eb0f51b9226aca4a0a536..f72ff176d0ba1f5cee8eaa4945b54602cbab9469 100644
+--- a/drivers/iommu/io-pgtable-arm.c
++++ b/drivers/iommu/io-pgtable-arm.c
+@@ -192,21 +192,27 @@ static dma_addr_t __arm_lpae_dma_addr(void *pages)
+ }
+ 
+ static void *__arm_lpae_alloc_pages(size_t size, gfp_t gfp,
+-				    struct io_pgtable_cfg *cfg)
++				struct io_pgtable_cfg *cfg, void *cookie)
+ {
++
+ 	struct device *dev = cfg->iommu_dev;
+ 	int order = get_order(size);
+-	struct page *p;
+ 	dma_addr_t dma;
+-	void *pages;
++	void *pages = NULL;
++	struct page *p = NULL;
+ 
+ 	VM_BUG_ON((gfp & __GFP_HIGHMEM));
+-	p = alloc_pages_node(dev ? dev_to_node(dev) : NUMA_NO_NODE,
+-			     gfp | __GFP_ZERO, order);
+-	if (!p)
+-		return NULL;
+ 
+-	pages = page_address(p);
++	if (cfg->alloc)
++		pages = cfg->alloc(cookie, size, gfp);
++	else {
++		p = alloc_pages_node(dev ? dev_to_node(dev) : NUMA_NO_NODE,
++				     gfp | __GFP_ZERO, order);
++		if (!p)
++			return NULL;
++		pages = page_address(p);
++	}
++
+ 	if (!cfg->coherent_walk) {
+ 		dma = dma_map_single(dev, pages, size, DMA_TO_DEVICE);
+ 		if (dma_mapping_error(dev, dma))
+@@ -225,18 +231,31 @@ static void *__arm_lpae_alloc_pages(size_t size, gfp_t gfp,
+ out_unmap:
+ 	dev_err(dev, "Cannot accommodate DMA translation for IOMMU page tables\n");
+ 	dma_unmap_single(dev, dma, size, DMA_TO_DEVICE);
++
+ out_free:
+-	__free_pages(p, order);
++	if (cfg->free)
++		cfg->free(cookie, pages, size);
++	else {
++		if (p)
++			__free_pages(p, order);
++		else
++			free_pages((unsigned long)pages, order);
++	}
++
+ 	return NULL;
+ }
+ 
+ static void __arm_lpae_free_pages(void *pages, size_t size,
+-				  struct io_pgtable_cfg *cfg)
++				struct io_pgtable_cfg *cfg, void *cookie)
+ {
+ 	if (!cfg->coherent_walk)
+ 		dma_unmap_single(cfg->iommu_dev, __arm_lpae_dma_addr(pages),
+ 				 size, DMA_TO_DEVICE);
+-	free_pages((unsigned long)pages, get_order(size));
++
++	if (cfg->free)
++		cfg->free(cookie, pages, size);
++	else
++		free_pages((unsigned long)pages, get_order(size));
+ }
+ 
+ static void __arm_lpae_sync_pte(arm_lpae_iopte *ptep, int num_entries,
+@@ -378,13 +397,13 @@ static int __arm_lpae_map(struct arm_lpae_io_pgtable *data, unsigned long iova,
+ 	/* Grab a pointer to the next level */
+ 	pte = READ_ONCE(*ptep);
+ 	if (!pte) {
+-		cptep = __arm_lpae_alloc_pages(tblsz, gfp, cfg);
++		cptep = __arm_lpae_alloc_pages(tblsz, gfp, cfg, data->iop.cookie);
+ 		if (!cptep)
+ 			return -ENOMEM;
+ 
+ 		pte = arm_lpae_install_table(cptep, ptep, 0, data);
+ 		if (pte)
+-			__arm_lpae_free_pages(cptep, tblsz, cfg);
++			__arm_lpae_free_pages(cptep, tblsz, cfg, data->iop.cookie);
+ 	} else if (!cfg->coherent_walk && !(pte & ARM_LPAE_PTE_SW_SYNC)) {
+ 		__arm_lpae_sync_pte(ptep, 1, cfg);
+ 	}
+@@ -547,7 +566,7 @@ static void __arm_lpae_free_pgtable(struct arm_lpae_io_pgtable *data, int lvl,
+ 		__arm_lpae_free_pgtable(data, lvl + 1, iopte_deref(pte, data));
+ 	}
+ 
+-	__arm_lpae_free_pages(start, table_size, &data->iop.cfg);
++	__arm_lpae_free_pages(start, table_size, &data->iop.cfg, data->iop.cookie);
+ }
+ 
+ static void arm_lpae_free_pgtable(struct io_pgtable *iop)
+@@ -575,7 +594,7 @@ static size_t arm_lpae_split_blk_unmap(struct arm_lpae_io_pgtable *data,
+ 	if (WARN_ON(lvl == ARM_LPAE_MAX_LEVELS))
+ 		return 0;
+ 
+-	tablep = __arm_lpae_alloc_pages(tablesz, GFP_ATOMIC, cfg);
++	tablep = __arm_lpae_alloc_pages(tablesz, GFP_ATOMIC, cfg, data->iop.cookie);
+ 	if (!tablep)
+ 		return 0; /* Bytes unmapped */
+ 
+@@ -598,7 +617,7 @@ static size_t arm_lpae_split_blk_unmap(struct arm_lpae_io_pgtable *data,
+ 
+ 	pte = arm_lpae_install_table(tablep, ptep, blk_pte, data);
+ 	if (pte != blk_pte) {
+-		__arm_lpae_free_pages(tablep, tablesz, cfg);
++		__arm_lpae_free_pages(tablep, tablesz, cfg, data->iop.cookie);
+ 		/*
+ 		 * We may race against someone unmapping another part of this
+ 		 * block, but anything else is invalid. We can't misinterpret
+@@ -919,7 +938,7 @@ arm_64_lpae_alloc_pgtable_s1(struct io_pgtable_cfg *cfg, void *cookie)
+ 
+ 	/* Looking good; allocate a pgd */
+ 	data->pgd = __arm_lpae_alloc_pages(ARM_LPAE_PGD_SIZE(data),
+-					   GFP_KERNEL, cfg);
++					   GFP_KERNEL, cfg, cookie);
+ 	if (!data->pgd)
+ 		goto out_free_data;
+ 
+@@ -1021,7 +1040,7 @@ arm_64_lpae_alloc_pgtable_s2(struct io_pgtable_cfg *cfg, void *cookie)
+ 
+ 	/* Allocate pgd pages */
+ 	data->pgd = __arm_lpae_alloc_pages(ARM_LPAE_PGD_SIZE(data),
+-					   GFP_KERNEL, cfg);
++					   GFP_KERNEL, cfg, cookie);
+ 	if (!data->pgd)
+ 		goto out_free_data;
+ 
+@@ -1096,7 +1115,7 @@ arm_mali_lpae_alloc_pgtable(struct io_pgtable_cfg *cfg, void *cookie)
+ 		 << ARM_LPAE_MAIR_ATTR_SHIFT(ARM_LPAE_MAIR_ATTR_IDX_DEV));
+ 
+ 	data->pgd = __arm_lpae_alloc_pages(ARM_LPAE_PGD_SIZE(data), GFP_KERNEL,
+-					   cfg);
++					   cfg, cookie);
+ 	if (!data->pgd)
+ 		goto out_free_data;
+ 
 diff --git a/include/drm/drm_debugfs.h b/include/drm/drm_debugfs.h
-index 2188dc83957fd..869aebac058e8 100644
+index 2188dc83957fd22beea320444a4ad1bda3285e4f..869aebac058e8e60e8b54e39cff1ee6e3765029e 100644
 --- a/include/drm/drm_debugfs.h
 +++ b/include/drm/drm_debugfs.h
 @@ -34,6 +34,22 @@
@@ -17808,7 +18540,7 @@ index 2188dc83957fd..869aebac058e8 100644
  
  #endif /* _DRM_DEBUGFS_H_ */
 diff --git a/include/drm/drm_drv.h b/include/drm/drm_drv.h
-index e395d1fc186ee..b7b3978d13896 100644
+index e395d1fc186ee15dfa4a659833043865fdd0cec4..b7b3978d138960776a33b44b28b29a3036a92736 100644
 --- a/include/drm/drm_drv.h
 +++ b/include/drm/drm_drv.h
 @@ -93,6 +93,29 @@ enum drm_driver_feature {
@@ -17843,7 +18575,7 @@ index e395d1fc186ee..b7b3978d13896 100644
  
 diff --git a/include/drm/drm_exec.h b/include/drm/drm_exec.h
 new file mode 100644
-index 0000000000000..15ad680d8446f
+index 0000000000000000000000000000000000000000..15ad680d8446f03a1462655b8dd370c8e7d3a5a7
 --- /dev/null
 +++ b/include/drm/drm_exec.h
 @@ -0,0 +1,150 @@
@@ -17998,7 +18730,7 @@ index 0000000000000..15ad680d8446f
 +
 +#endif
 diff --git a/include/drm/drm_gem.h b/include/drm/drm_gem.h
-index 337a48321705e..62c59edb5d791 100644
+index 337a48321705e0a4eb2c8346340fa8db456286bc..62c59edb5d7918458bf8202e9aa81496b52b54f3 100644
 --- a/include/drm/drm_gem.h
 +++ b/include/drm/drm_gem.h
 @@ -301,6 +301,22 @@ struct drm_gem_object {
@@ -18080,7 +18812,7 @@ index 337a48321705e..62c59edb5d791 100644
 diff --git a/include/drm/drm_gem_shmem_helper.h b/include/drm/drm_gem_shmem_helper.h
 old mode 100644
 new mode 100755
-index 5381f0c8cf6f6..8283af15d9ad3
+index 5381f0c8cf6f6d94dbd7a644b9cf21b179c48258..8283af15d9ad324062ca0d040d0a52ca39fe3409
 --- a/include/drm/drm_gem_shmem_helper.h
 +++ b/include/drm/drm_gem_shmem_helper.h
 @@ -128,6 +128,7 @@ static inline bool drm_gem_shmem_is_purgeable(struct drm_gem_shmem_object *shmem
@@ -18093,7 +18825,7 @@ index 5381f0c8cf6f6..8283af15d9ad3
  				 struct drm_device *dev, size_t size,
 diff --git a/include/drm/drm_gpuvm.h b/include/drm/drm_gpuvm.h
 new file mode 100644
-index 0000000000000..34b7ea4dde1f2
+index 0000000000000000000000000000000000000000..34b7ea4dde1f25362b50fa4af51d116057559791
 --- /dev/null
 +++ b/include/drm/drm_gpuvm.h
 @@ -0,0 +1,1251 @@
@@ -19351,7 +20083,7 @@ index 0000000000000..34b7ea4dde1f2
 diff --git a/include/drm/gpu_scheduler.h b/include/drm/gpu_scheduler.h
 old mode 100644
 new mode 100755
-index 92436553fd6a8..59138c50cab99
+index 92436553fd6a8124f25be33a49df7c5bb4881e4b..59138c50cab99d15107781af966c6c5157b0df94
 --- a/include/drm/gpu_scheduler.h
 +++ b/include/drm/gpu_scheduler.h
 @@ -24,6 +24,7 @@
@@ -19428,7 +20160,7 @@ index 92436553fd6a8..59138c50cab99
 diff --git a/include/linux/dma-resv.h b/include/linux/dma-resv.h
 old mode 100644
 new mode 100755
-index d44a77e8a7e34..91d9cea3a33b9
+index d44a77e8a7e34a3333e61a714028beee76fa297b..91d9cea3a33b93a5f92d81dc06eb920db0219fed
 --- a/include/linux/dma-resv.h
 +++ b/include/linux/dma-resv.h
 @@ -47,19 +47,98 @@
@@ -19685,12 +20417,26 @@ index d44a77e8a7e34..91d9cea3a33b9
  	}
  #endif
  	ww_mutex_unlock(&obj->lock);
+diff --git a/include/linux/io-pgtable.h b/include/linux/io-pgtable.h
+index df71703450a976a28ce0a8ff7454d5663cf1751d..19e86805c1bee2de1fcfe53d40003763b4fe32d0 100644
+--- a/include/linux/io-pgtable.h
++++ b/include/linux/io-pgtable.h
+@@ -58,6 +58,9 @@ struct iommu_flush_ops {
+  *                 page table walker.
+  */
+ struct io_pgtable_cfg {
++		/* Optional custom page table allocator (for GPU drivers, etc) */
++		void *(*alloc)(void *cookie, size_t size, gfp_t gfp);
++		void (*free)(void *cookie, void *ptr, size_t size);
+ 	/*
+ 	 * IO_PGTABLE_QUIRK_ARM_NS: (ARM formats) Set NS and NSTABLE bits in
+ 	 *	stage 1 PTEs, for hardware which insists on validating them
 diff --git a/include/uapi/drm/panthor_drm.h b/include/uapi/drm/panthor_drm.h
 new file mode 100644
-index 0000000000000..373df80f41edf
+index 0000000000000000000000000000000000000000..e23a7f9b0eacd1f5795ca20529a2137eba1e5b60
 --- /dev/null
 +++ b/include/uapi/drm/panthor_drm.h
-@@ -0,0 +1,945 @@
+@@ -0,0 +1,966 @@
 +/* SPDX-License-Identifier: MIT */
 +/* Copyright (C) 2023 Collabora ltd. */
 +#ifndef _PANTHOR_DRM_H_
@@ -20029,10 +20775,10 @@ index 0000000000000..373df80f41edf
 +	/** @tiler_present: Bitmask encoding the tiler units exposed by the GPU. */
 +	__u64 tiler_present;
 +
-+	/* @core_features: Used to discriminate core variants when they exist. */
++	/** @core_features: Used to discriminate core variants when they exist. */
 +	__u32 core_features;
 +
-+	/* @pad: MBZ. */
++	/** @pad: MBZ. */
 +	__u32 pad;
 +};
 +
@@ -20385,7 +21131,11 @@ index 0000000000000..373df80f41edf
 +	/** @PANTHOR_GROUP_PRIORITY_MEDIUM: Medium priority group. */
 +	PANTHOR_GROUP_PRIORITY_MEDIUM,
 +
-+	/** @PANTHOR_GROUP_PRIORITY_HIGH: High priority group. */
++	/**
++	 * @PANTHOR_GROUP_PRIORITY_HIGH: High priority group.
++	 *
++	 * Requires CAP_SYS_NICE or DRM_MASTER.
++	 */
 +	PANTHOR_GROUP_PRIORITY_HIGH,
 +};
 +
@@ -20495,6 +21245,9 @@ index 0000000000000..373df80f41edf
 +	 * Must be 64-bit/8-byte aligned (the size of a CS instruction)
 +	 *
 +	 * Can be zero if stream_addr is zero too.
++	 *
++	 * When the stream size is zero, the queue submit serves as a
++	 * synchronization point.
 +	 */
 +	__u32 stream_size;
 +
@@ -20515,6 +21268,8 @@ index 0000000000000..373df80f41edf
 +	 * ensure the GPU doesn't get garbage when reading the indirect command
 +	 * stream buffers. If you want the cache flush to happen
 +	 * unconditionally, pass a zero here.
++	 *
++	 * Ignored when stream_size is zero.
 +	 */
 +	__u32 latest_flush;
 +
@@ -20588,13 +21343,21 @@ index 0000000000000..373df80f41edf
 +	/** @vm_id: VM ID the tiler heap should be mapped to */
 +	__u32 vm_id;
 +
-+	/** @initial_chunk_count: Initial number of chunks to allocate. */
++	/** @initial_chunk_count: Initial number of chunks to allocate. Must be at least one. */
 +	__u32 initial_chunk_count;
 +
-+	/** @chunk_size: Chunk size. Must be a power of two at least 256KB large. */
++	/**
++	 * @chunk_size: Chunk size.
++	 *
++	 * Must be page-aligned and lie in the [128k:8M] range.
++	 */
 +	__u32 chunk_size;
 +
-+	/** @max_chunks: Maximum number of chunks that can be allocated. */
++	/**
++	 * @max_chunks: Maximum number of chunks that can be allocated.
++	 *
++	 * Must be at least @initial_chunk_count.
++	 */
 +	__u32 max_chunks;
 +
 +	/**
@@ -20624,7 +21387,11 @@ index 0000000000000..373df80f41edf
 + * struct drm_panthor_tiler_heap_destroy - Arguments passed to DRM_IOCTL_PANTHOR_TILER_HEAP_DESTROY
 + */
 +struct drm_panthor_tiler_heap_destroy {
-+	/** @handle: Handle of the tiler heap to destroy */
++	/**
++	 * @handle: Handle of the tiler heap to destroy.
++	 *
++	 * Must be a valid heap handle returned by DRM_IOCTL_PANTHOR_TILER_HEAP_CREATE.
++	 */
 +	__u32 handle;
 +
 +	/** @pad: Padding field, MBZ. */
@@ -20636,248 +21403,8 @@ index 0000000000000..373df80f41edf
 +#endif
 +
 +#endif /* _PANTHOR_DRM_H_ */
-
-From 4ba8be15c8921a8af3644acb58d68f5834e8ccb4 Mon Sep 17 00:00:00 2001
-From: Jacob Chen <cc@rock-chips.com>
-Date: Wed, 6 May 2026 11:40:44 +0800
-Subject: [PATCH] drm/dma-buf: fix panthor sync backport build/runtime issues
-
-Change-Id: Ie88670d3b3f004152870f05ea0c76bd6ccd2e00a
----
- drivers/dma-buf/dma-buf.c              | 171 +++++++++++++++++++++++++++++++++
- drivers/gpu/drm/scheduler/sched_main.c |   8 ++
- include/uapi/linux/dma-buf.h           |  12 +++
- 3 files changed, 191 insertions(+)
-
-diff --git a/drivers/dma-buf/dma-buf.c b/drivers/dma-buf/dma-buf.c
-index 889b9fb421fad..423174ff652ab 100644
---- a/drivers/dma-buf/dma-buf.c
-+++ b/drivers/dma-buf/dma-buf.c
-@@ -15,11 +15,14 @@
- #include <linux/slab.h>
- #include <linux/dma-buf.h>
- #include <linux/dma-fence.h>
-+#include <linux/dma-fence-array.h>
-+#include <linux/dma-fence-unwrap.h>
- #include <linux/anon_inodes.h>
- #include <linux/export.h>
- #include <linux/debugfs.h>
- #include <linux/module.h>
- #include <linux/seq_file.h>
-+#include <linux/sync_file.h>
- #include <linux/poll.h>
- #include <linux/dma-resv.h>
- #include <linux/mm.h>
-@@ -453,6 +456,167 @@ static long dma_buf_set_name_user(struct dma_buf *dmabuf, const char __user *buf
- 	return ret;
- }
- 
-+#if IS_ENABLED(CONFIG_SYNC_FILE)
-+static struct dma_fence *dma_buf_get_resv_fence(struct dma_buf *dmabuf,
-+						 bool write)
-+{
-+	struct dma_fence *fence = NULL, *excl = NULL;
-+	struct dma_fence_array *array;
-+	struct dma_fence **shared = NULL;
-+	unsigned int shared_count = 0;
-+	int ret, i;
-+
-+	if (!write)
-+		return dma_resv_get_excl_rcu(dmabuf->resv);
-+
-+	ret = dma_resv_get_fences_rcu(dmabuf->resv, &excl,
-+				      &shared_count, &shared);
-+	if (ret)
-+		return ERR_PTR(ret);
-+
-+	if (shared_count == 0)
-+		return excl;
-+
-+	if (excl) {
-+		struct dma_fence **tmp;
-+
-+		tmp = krealloc(shared, (shared_count + 1) * sizeof(*shared),
-+			      GFP_KERNEL);
-+		if (!tmp) {
-+			for (i = 0; i < shared_count; i++)
-+				dma_fence_put(shared[i]);
-+			kfree(shared);
-+			dma_fence_put(excl);
-+			return ERR_PTR(-ENOMEM);
-+		}
-+
-+		shared = tmp;
-+		shared[shared_count++] = excl;
-+	}
-+
-+	if (shared_count == 1) {
-+		fence = shared[0];
-+		kfree(shared);
-+		return fence;
-+	}
-+
-+	array = dma_fence_array_create(shared_count, shared,
-+				       dma_fence_context_alloc(1), 1, false);
-+	if (!array) {
-+		for (i = 0; i < shared_count; i++)
-+			dma_fence_put(shared[i]);
-+		kfree(shared);
-+		return ERR_PTR(-ENOMEM);
-+	}
-+
-+	return &array->base;
-+}
-+
-+static long dma_buf_export_sync_file(struct dma_buf *dmabuf,
-+				     void __user *user_data)
-+{
-+	struct dma_buf_export_sync_file arg;
-+	struct dma_fence *fence;
-+	struct sync_file *sync_file;
-+	int fd, ret;
-+
-+	if (copy_from_user(&arg, user_data, sizeof(arg)))
-+		return -EFAULT;
-+
-+	if (arg.flags & ~DMA_BUF_SYNC_RW)
-+		return -EINVAL;
-+
-+	if ((arg.flags & DMA_BUF_SYNC_RW) == 0)
-+		return -EINVAL;
-+
-+	fd = get_unused_fd_flags(O_CLOEXEC);
-+	if (fd < 0)
-+		return fd;
-+
-+	fence = dma_buf_get_resv_fence(dmabuf, arg.flags & DMA_BUF_SYNC_WRITE);
-+	if (IS_ERR(fence)) {
-+		ret = PTR_ERR(fence);
-+		goto err_put_fd;
-+}
-+
-+	if (!fence)
-+		fence = dma_fence_get_stub();
-+
-+	sync_file = sync_file_create(fence);
-+	dma_fence_put(fence);
-+	if (!sync_file) {
-+		ret = -ENOMEM;
-+		goto err_put_fd;
-+	}
-+
-+	arg.fd = fd;
-+	if (copy_to_user(user_data, &arg, sizeof(arg))) {
-+		ret = -EFAULT;
-+		goto err_put_file;
-+	}
-+
-+	fd_install(fd, sync_file->file);
-+	return 0;
-+
-+err_put_file:
-+	fput(sync_file->file);
-+err_put_fd:
-+	put_unused_fd(fd);
-+	return ret;
-+}
-+
-+static long dma_buf_import_sync_file(struct dma_buf *dmabuf,
-+				     const void __user *user_data)
-+{
-+	struct dma_buf_import_sync_file arg;
-+	struct dma_fence *fence, *f, *merged;
-+	struct dma_fence_unwrap iter;
-+	unsigned int num_fences;
-+	int ret = 0;
-+
-+	if (copy_from_user(&arg, user_data, sizeof(arg)))
-+		return -EFAULT;
-+
-+	if (arg.flags & ~DMA_BUF_SYNC_RW)
-+		return -EINVAL;
-+
-+	if ((arg.flags & DMA_BUF_SYNC_RW) == 0)
-+		return -EINVAL;
-+
-+	fence = sync_file_get_fence(arg.fd);
-+	if (!fence)
-+		return -EINVAL;
-+
-+	num_fences = 0;
-+	dma_fence_unwrap_for_each(f, &iter, fence)
-+		++num_fences;
-+
-+	if (num_fences > 0) {
-+		dma_resv_lock(dmabuf->resv, NULL);
-+		if (arg.flags & DMA_BUF_SYNC_WRITE) {
-+			merged = dma_fence_unwrap_merge(fence);
-+			if (!merged) {
-+				ret = -ENOMEM;
-+			} else {
-+				dma_resv_add_excl_fence(dmabuf->resv, merged);
-+				dma_fence_put(merged);
-+			}
-+		} else {
-+			ret = dma_resv_reserve_shared(dmabuf->resv, num_fences);
-+			if (!ret) {
-+				dma_fence_unwrap_for_each(f, &iter, fence)
-+					dma_resv_add_shared_fence(dmabuf->resv, f);
-+			}
-+		}
-+
-+		dma_resv_unlock(dmabuf->resv);
-+	}
-+
-+	dma_fence_put(fence);
-+	return ret;
-+}
-+#endif
-+
- static long dma_buf_ioctl(struct file *file,
- 			  unsigned int cmd, unsigned long arg)
- {
-@@ -497,6 +661,13 @@ static long dma_buf_ioctl(struct file *file,
- 	case DMA_BUF_SET_NAME_B:
- 		return dma_buf_set_name_user(dmabuf, (const char __user *)arg);
- 
-+#if IS_ENABLED(CONFIG_SYNC_FILE)
-+	case DMA_BUF_IOCTL_EXPORT_SYNC_FILE:
-+		return dma_buf_export_sync_file(dmabuf, (void __user *)arg);
-+	case DMA_BUF_IOCTL_IMPORT_SYNC_FILE:
-+		return dma_buf_import_sync_file(dmabuf, (const void __user *)arg);
-+#endif
-+
- 	case DMA_BUF_IOCTL_SYNC_PARTIAL:
- 		if (copy_from_user(&sync_p, (void __user *) arg, sizeof(sync_p)))
- 			return -EFAULT;
-diff --git a/drivers/gpu/drm/scheduler/sched_main.c b/drivers/gpu/drm/scheduler/sched_main.c
-index d4e6555cc29e9..cb9537b9061f4 100755
---- a/drivers/gpu/drm/scheduler/sched_main.c
-+++ b/drivers/gpu/drm/scheduler/sched_main.c
-@@ -566,6 +566,7 @@ int drm_sched_job_init(struct drm_sched_job *job,
- 	job->id = atomic64_inc_return(&sched->job_id_count);
- 
- 	INIT_LIST_HEAD(&job->node);
-+	xa_init_flags(&job->dependencies, XA_FLAGS_ALLOC);
- 
- 	return 0;
- }
-@@ -694,6 +695,13 @@ EXPORT_SYMBOL(drm_sched_job_add_implicit_dependencies);
-  */
- void drm_sched_job_cleanup(struct drm_sched_job *job)
- {
-+	struct dma_fence *fence;
-+	unsigned long index;
-+
-+	xa_for_each(&job->dependencies, index, fence)
-+		dma_fence_put(fence);
-+	xa_destroy(&job->dependencies);
-+
- 	dma_fence_put(&job->s_fence->finished);
- 	job->s_fence = NULL;
- }
 diff --git a/include/uapi/linux/dma-buf.h b/include/uapi/linux/dma-buf.h
-index 37aeab6d101ad..70061647debb5 100644
+index 37aeab6d101ad61e6e7608081f90203455bb2fad..70061647debb58ab804bdd378fddfd10ca19e67e 100644
 --- a/include/uapi/linux/dma-buf.h
 +++ b/include/uapi/linux/dma-buf.h
 @@ -37,6 +37,16 @@ struct dma_buf_sync {

@@ -204,10 +204,8 @@ int panthor_gpu_init(struct panthor_device *ptdev)
 	spin_lock_init(&gpu->reqs_lock);
 	init_waitqueue_head(&gpu->reqs_acked);
 	ptdev->gpu = gpu;
-	dev_err(ptdev->base.dev, "%s panthor_gpu_init_info\n", __func__);
 	panthor_gpu_init_info(ptdev);
 
-	dev_err(ptdev->base.dev, "%s dma_set_max_seg_size\n", __func__);
 	dma_set_max_seg_size(ptdev->base.dev, UINT_MAX);
 	pa_bits = GPU_MMU_FEATURES_PA_BITS(ptdev->gpu_info.mmu_features);
 	ret = dma_set_mask_and_coherent(ptdev->base.dev, DMA_BIT_MASK(pa_bits));
@@ -215,15 +213,11 @@ int panthor_gpu_init(struct panthor_device *ptdev)
 		return ret;
 
 	irq = platform_get_irq_byname(to_platform_device(ptdev->base.dev), "gpu");
-	if (irq <= 0)
-		return ret;
-	
-	dev_err(ptdev->base.dev, "%s panthor_request_gpu_irq\n", __func__);
+	if (irq < 0)
+		return irq;
 	ret = panthor_request_gpu_irq(ptdev, &ptdev->gpu->irq, irq, GPU_INTERRUPTS_MASK);
 	if (ret)
 		return ret;
-	
-	dev_err(ptdev->base.dev, "%s exit\n", __func__);
 
 	return 0;
 }
@@ -340,7 +334,7 @@ int panthor_gpu_block_power_on(struct panthor_device *ptdev,
 						 val, (mask32 & val) == mask32,
 						 100, timeout_us);
 		if (ret) {
-			drm_err(&ptdev->base, "timeout waiting on %s:%llx readyness",
+			drm_err(&ptdev->base, "timeout waiting on %s:%llx readiness",
 				blk_name, mask);
 			return ret;
 		}

@@ -4,20 +4,24 @@
 #ifndef __PANTHOR_DEVFREQ_H__
 #define __PANTHOR_DEVFREQ_H__
 
+#if !defined(CONFIG_ARCH_ROCKCHIP_PM) && defined(CONFIG_ARCH_ROCKCHIP)
+#define CONFIG_ARCH_ROCKCHIP_PM 1
+#endif
+
+#ifdef CONFIG_ARCH_ROCKCHIP_PM
 #include <linux/pm_runtime.h>
 #include <linux/regmap.h>
 #include <linux/nvmem-consumer.h>
 #include <linux/soc/rockchip/pvtm.h>
 #include <soc/rockchip/rockchip_opp_select.h>
 #include <soc/rockchip/rockchip_system_monitor.h>
+#endif
 
 struct devfreq;
 struct thermal_cooling_device;
 
 struct panthor_device;
 struct panthor_devfreq;
-
-#define CONFIG_ARCH_ROCKCHIP_PM 1
 
 int panthor_devfreq_init(struct panthor_device *ptdev);
 
